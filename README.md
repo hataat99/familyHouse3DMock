@@ -16,7 +16,26 @@ familyHouse3DMock/
 └── frontend/                 # Vite / React / TypeScript / Three.js
 ```
 
-## ローカル起動手順
+`frontend/` と `backend/` はソースコードの置き場所です。配信時はルートの `Dockerfile` で1つのイメージにまとめ、Cloud Runの1サービスで動かします。
+
+## Dockerで起動する場合
+
+Cloud Runと同じイメージを、画面とAPIを1つにまとめた状態で動かします。Docker Desktopを起動し、リポジトリ直下で実行します。
+
+```powershell
+docker build -t familyhouse-app:local .
+docker run --rm --name familyhouse-local -p 127.0.0.1:8080:8080 -e AUTH_MODE=off -e LISTEN_ADDR=0.0.0.0 familyhouse-app:local
+```
+
+`backend server listening` と出たら `http://localhost:8080` を開きます。AIを使う場合は、`$env:ANTHROPIC_API_KEY` を設定したうえで、イメージ名の前に `-e ANTHROPIC_API_KEY` を追加します。
+
+- `LISTEN_ADDR` を省略すると、コンテナの外から接続できません。
+- 認証がないため、`-p` の `127.0.0.1:` は外さないでください。外すと同じネットワークの端末からも開けます。
+- 作成した案件はコンテナの停止時に消えます。残したい場合は、次の開発用の手順か `start-local.bat` を使います。
+
+## 開発用の起動手順
+
+コードの変更をすぐ画面に反映したいときに使います。`start-local.bat` でまとめて起動することもできます。
 
 必要なもの: **Go 1.26+**、**Node.js 20+**（npm含む）
 
@@ -96,8 +115,12 @@ Vite の開発プロキシにより `/api/*` は `http://127.0.0.1:8080` へ転�
 
 ## まだ含まれていないもの（次の段階）
 
-- Firestore / Firebase Authentication への接続
+
 - 別のAIによる診断の並列レビュー
 - 図面・写真の読み取り、数値による寸法編集
-- Cloud Run 2サービス分離デプロイ用 Dockerfile / Terraform
+
 - DXF出力
+
+## クラウド配信
+
+[デプロイ手順](DEPLOY.md) に従い、ルートの Dockerfile で React と Go を1サービスにまとめます。Cloud Run の標準URLを直接IAPで保護します。ローカル開発は start-local.bat で起動できます。

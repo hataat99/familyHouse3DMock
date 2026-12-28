@@ -54,7 +54,10 @@ export function App() {
 
   const projectId = project?.id;
   const reload = useCallback(async () => {
-    if (projectId) setProject(await fetchProject(projectId));
+    if (!projectId) return;
+    const fresh = await fetchProject(projectId);
+    // 待っている間に別の案件や一覧へ移っていたら、画面を戻さない。
+    setProject((current) => (current?.id === projectId ? fresh : current));
   }, [projectId]);
 
   const open = (p: Project) => {

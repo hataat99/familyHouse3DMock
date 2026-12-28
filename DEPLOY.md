@@ -1,4 +1,6 @@
-# FamilyHouse3DMock Cloud Run + IAP
+# FamilyHouse3DMock Cloud Run 1サービス + 直接IAP
+
+画面とAPIを、ルートの [Dockerfile](Dockerfile) で1つのイメージにまとめ、Cloud Runの `familyhouse-app` 1サービスで配信します。独自ドメイン・ロードバランサーは不要です。既に作成済みのリソースは再作成せず、変数の設定は実行してください。
 
 ### Step 0: 使用する `gcloud` コマンドの確認（任意）
 
@@ -22,10 +24,7 @@ gcloud help run services describe
 $PROJECT_ID       = "familyhouse3dmock"
 $REGION           = "asia-northeast1"
 $REPO             = "familyhouse3dmock"
-$BACKEND_SERVICE  = "familyhouse-backend"
-$FRONTEND_SERVICE = "familyhouse-frontend"
 $SECRET_NAME      = "anthropic-api-key"
-$ANTHROPIC_MODEL  = "claude-opus-5-6"
 
 $IMAGE_BASE = "$REGION-docker.pkg.dev/$PROJECT_ID/$REPO"
 ```
@@ -72,10 +71,12 @@ gcloud artifacts repositories create $REPO `
 gcloud config set project $PROJECT_ID
 gcloud services enable firestore.googleapis.com iap.googleapis.com compute.googleapis.com --project=$PROJECT_ID --quiet
 gcloud iam service-accounts create familyhouse-backend-sa --project=$PROJECT_ID --quiet
-gcloud iam service-accounts create familyhouse-frontend-sa --project=$PROJECT_ID --quiet
 $BE = "familyhouse-backend-sa@$PROJECT_ID.iam.gserviceaccount.com"
-$FE = "familyhouse-frontend-sa@$PROJECT_ID.iam.gserviceaccount.com"
 gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$BE" --role=roles/datastore.user --quiet
+
+# 案件の保存先。(default) が一覧にない場合だけ作成する（場所は後から変更できない）
+gcloud firestore databases list --project=$PROJECT_ID --format="table(name,type,locationId)"
+gcloud firestore databases create --location=$REGION --type=firestore-native --project=$PROJECT_ID
 ```
 
 Claude API を使用する場合は、**先に Secret の作成とキー登録を行ってから** 参照権限を付与します（作成前に `add-iam-policy-binding` を実行すると `404 Secret not found` になります）。
@@ -103,89 +104,46 @@ gcloud secrets add-iam-policy-binding $SECRET_NAME `
   --quiet
 ```
 
-フロント用にはデータベースやシークレットの権限を付与しない。AIを使わない場合は上記の Secret 関連コマンドと Step 5 の `--set-secrets` を省略する。
+AIを使わない場合は上記の Secret 関連コマンドと Step 5 の `--set-secrets` を省略する。
 
-### Step 5 ビルドと非公開デプロイ
+### Step 5 統合イメージをビルドしてデプロイ
 
-リポジトリ直下で実行する。
-
-- `$Domain` はWebサイトのドメインではなく、**ログインを許可するGoogleアカウントのメールドメイン**（`@` より後ろ）です。`"gmail.com"` を使う場合は全Gmailアカウントがドメイン制限を通るため、Step 6 の IAP（`roles/iap.httpsResourceAccessor`）で許可ユーザーを必ず限定してください。
-- 初回は `familyhouse-api`（グローバルバックエンドサービス）が未作成だと `describe` が失敗し `IAP audience missing` になるため、先に作成します。
-- `docker build` はローカルで **Docker Desktop** が起動している必要があります。
+PowerShellでリポジトリ直下から実行します。各コマンドが失敗したら中断してください。Docker DesktopのLinuxコンテナを使用します。初回は新規サービス名を使います。メールドメインはログイン用です。gmail.com を指定する場合も、Step 6 で個人単位の許可が必要です。
 
 ```powershell
-$Domain = "gmail.com"   # 社内Google Workspaceがあればそのドメインに変更
-$ApiService = "familyhouse-api"
-
-# 初回のみ: API用のグローバルバックエンドサービスを作成（作成済みならスキップ可）
-gcloud compute backend-services create $ApiService `
-  --global `
-  --load-balancing-scheme=EXTERNAL_MANAGED `
-  --project=$PROJECT_ID `
-  --quiet
-
-$Number = gcloud projects describe $PROJECT_ID --format="value(projectNumber)" --quiet
-$Id = gcloud compute backend-services describe $ApiService --global --format="value(id)" --project=$PROJECT_ID --quiet
-if (!$Number -or !$Id) { throw "IAP audience missing" }
-$Aud = "/projects/$Number/global/backendServices/$Id"
-Write-Host "Aud = $Aud"
-
-gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-docker build -f backend/Dockerfile -t "$IMAGE_BASE/backend" .
-docker build -t "$IMAGE_BASE/frontend" frontend
-docker push "$IMAGE_BASE/backend"
-docker push "$IMAGE_BASE/frontend"
-
-gcloud run deploy backend `
-  --image="$IMAGE_BASE/backend" `
-  --region=$REGION `
-  --service-account=$BE `
-  --no-allow-unauthenticated `
-  --ingress=internal-and-cloud-load-balancing `
-  --set-env-vars="AUTH_MODE=iap,IAP_AUDIENCE=$Aud,ALLOWED_EMAIL_DOMAINS=$Domain,FIRESTORE_PROJECT=$PROJECT_ID,SAMPLE_FIXTURE_PATH=/shared/fixtures/sample-project.json" `
-  --set-secrets="ANTHROPIC_API_KEY=${SECRET_NAME}:latest" `
-  --project=$PROJECT_ID `
-  --quiet
-
-gcloud run deploy frontend `
-  --image="$IMAGE_BASE/frontend" `
-  --region=$REGION `
-  --service-account=$FE `
-  --no-allow-unauthenticated `
-  --ingress=internal-and-cloud-load-balancing `
-  --project=$PROJECT_ID `
-  --quiet
+$Service = "familyhouse-app"
+$Domain = "gmail.com"
+$Number = gcloud projects describe $PROJECT_ID --format="value(projectNumber)"
+if (!$Number) { throw "Project number missing" }
+$Aud = "/projects/$Number/locations/$REGION/services/$Service"
+$Image = "$IMAGE_BASE/${Service}:$(Get-Date -Format yyyyMMddHHmmss)"
+gcloud auth configure-docker "$REGION-docker.pkg.dev"
+docker build --platform linux/amd64 -t $Image .
+if ($LASTEXITCODE) { throw "Build failed" }
+docker push $Image
+if ($LASTEXITCODE) { throw "Push failed" }
+gcloud run deploy $Service `
+  --project=$PROJECT_ID --region=$REGION --image=$Image `
+  --service-account=$BE --ingress=all --no-allow-unauthenticated --iap `
+  --set-env-vars="AUTH_MODE=iap,IAP_AUDIENCE=$Aud,ALLOWED_EMAIL_DOMAINS=$Domain,FIRESTORE_PROJECT=$PROJECT_ID" `
+  --set-secrets="ANTHROPIC_API_KEY=${SECRET_NAME}:latest"
 ```
 
-### Step 6 HTTPSロードバランサーとIAP
+AI未使用なら最後の行と直前行の末尾のバッククォートを省きます。ルートのDockerfileが画面とサンプルの絶対パスを設定します。画面とAPIは同じリビジョンで更新・ロールバックします。
 
-1. グローバル外部Application Load Balancerに証明書と社内用ホスト名を設定する。Cloud Runごとに同一リージョンのサーバーレスNEGを作り、別々のバックエンドサービスに接続する（API側は Step 5 で作成した `$ApiService` を使用）。
-2. `/api/*` は上記のAPI用サービス、その他はフロント用サービスに送る。パスは書き換えない。NginxはAPIを中継しない。
-3. 両バックエンドサービスでIAPを有効化し、利用対象の社内グループ（または検証用アカウント）だけに `roles/iap.httpsResourceAccessor` を付与する。Cloud Run側にIAPを重複設定しない。
-4. IAPサービスエージェントを作成してから、両方のCloud Runで呼び出し権限を付与する。未作成のまま実行すると `Service account service-<番号>@gcp-sa-iap.iam.gserviceaccount.com does not exist` になる。
+### Step 6 直接IAPと利用者の許可
+
+組織なしのプロジェクトで初回のOAuth設定が必要な場合、Google CloudコンソールのCloud Runで対象サービスを選び、セキュリティ設定からIAPを有効化してOAuthの設定を完了します。必要ならStep 5のデプロイを再実行します。未認証公開には切り替えません。
 
 ```powershell
-# IAP サービスエージェントを作成（作成済みならスキップ可）
-gcloud beta services identity create `
-  --service=iap.googleapis.com `
-  --project=$PROJECT_ID `
-  --quiet
+gcloud beta services identity create --service=iap.googleapis.com --project=$PROJECT_ID
+gcloud run services add-iam-policy-binding $Service --region=$REGION --project=$PROJECT_ID --member="serviceAccount:service-${Number}@gcp-sa-iap.iam.gserviceaccount.com" --role=roles/run.invoker
+$Email = Read-Host "許可するGoogleアカウントのメールアドレス"
+gcloud iap web add-iam-policy-binding --resource-type=cloud-run --service=$Service --region=$REGION --project=$PROJECT_ID --member="user:$Email" --role=roles/iap.httpsResourceAccessor
+gcloud run services describe $Service --region=$REGION --project=$PROJECT_ID --format="value(status.url)"
 ```
 
-※`beta` コンポーネントがない場合は、Google Cloud コンソールで「セキュリティ → Identity-Aware Proxy」を開くか、バックエンドサービスで IAP を一度有効化すると自動作成されます。作成直後は IAM 反映に30秒〜1分ほどかかることがあります。
-
-```powershell
-foreach ($Service in @("backend","frontend")) {
-  gcloud run services add-iam-policy-binding $Service `
-    --region=$REGION `
-    --project=$PROJECT_ID `
-    --member="serviceAccount:service-${Number}@gcp-sa-iap.iam.gserviceaccount.com" `
-    --role=roles/run.invoker `
-    --quiet
-}
-```
-
-[Google IAPとCloud Run](https://cloud.google.com/iap/docs/enabling-cloud-run) と [署名付きヘッダーの検証](https://cloud.google.com/iap/docs/signed-headers-howto) を参照。
+出力された標準URLをブラウザで開きます。追加ユーザーにはメール入力とIAP権限付与のみ繰り返します。プロジェクトから継承された権限も確認してください。[直接IAPの設定](https://cloud.google.com/run/docs/securing/identity-aware-proxy-cloud-run) と [JWTの宛先](https://cloud.google.com/iap/docs/signed-headers-howto) を参照してください。
 
 ### トラブルシューティング（よくあるエラー）
 
@@ -193,7 +151,8 @@ foreach ($Service in @("backend","frontend")) {
 | --- | --- |
 | `gcloud help ...` の画面から戻れない | ヘルプのページャー表示。**`q`** キー（または `Ctrl + C`）で閉じられる。エラーではない |
 | `404 Secret [projects/.../secrets/anthropic-api-key] not found` | Secret が未作成。Step 4 の `gcloud secrets create` と `gcloud secrets versions add` を先に実行する（AI未使用なら `--set-secrets` を省略） |
-| `backendServices/familyhouse-api was not found` / `IAP audience missing` | `familyhouse-api` が未作成。Step 5 の `gcloud compute backend-services create` を先に実行する |
+| 画面は出るが「内部エラー」になる | 案件の保存先（Firestore）を読めていない可能性が高い。ログの `request failed` の `error` を確認する。`NotFound` ならデータベース未作成、`PermissionDenied` なら `roles/datastore.user` の不足かAPIの無効化。いずれもStep 4で対処し、再デプロイは不要 |
+| ログイン後に403 | IAPの利用権限、メールドメイン、Cloud Runサービス名を含むAudience、IAPサービスエージェントの呼び出し権限を確認します。 |
 | `Service account service-...@gcp-sa-iap.iam.gserviceaccount.com does not exist` | IAPサービスエージェントが未作成。Step 6 の `gcloud beta services identity create --service=iap.googleapis.com` を実行し、30秒〜1分ほど待ってから再実行する |
 
 #### Cloud Run で `PORT=8080` の待ち受けに失敗する
@@ -201,13 +160,13 @@ foreach ($Service in @("backend","frontend")) {
 このメッセージだけでは原因を特定できません。今回の失敗も実際の起動ログは未確認です。Step 1 の変数を設定し、失敗したリビジョンの時刻とログを照合します。
 
 ```powershell
-gcloud run services describe backend --region=$REGION --project=$PROJECT_ID --format="yaml(status.latestCreatedRevisionName,status.latestReadyRevisionName,status.conditions)"
-gcloud run services logs read backend --region=$REGION --project=$PROJECT_ID --limit=50
+gcloud run services describe $Service --region=$REGION --project=$PROJECT_ID --format="yaml(status.latestCreatedRevisionName,status.latestReadyRevisionName,status.conditions)"
+gcloud run services logs read $Service --region=$REGION --project=$PROJECT_ID --limit=50
 ```
 
 | ログ・症状 | 確認と対処 |
 | --- | --- |
-| `failed to initialize store` と `sample-project.json` の読み込み失敗 | 現行の [main.go](backend/cmd/server/main.go) はIAP環境でも起動時にサンプルを読み込みます。[Dockerfile](backend/Dockerfile) の配置先を絶対パスで指定します。Step 5 に反映済みです。 |
+| `failed to initialize store` と `sample-project.json` の読み込み失敗 | 現行の [main.go](backend/cmd/server/main.go) はIAP環境でも起動時にサンプルを読み込みます。[Dockerfile](Dockerfile) の配置先を絶対パスで指定します。統合イメージに反映済みです。 |
 | `security configuration` | 続くエラーを確認します。必須設定の不足なら Step 5 の `AUTH_MODE=iap`、`IAP_AUDIENCE`、`ALLOWED_EMAIL_DOMAINS`、`FIRESTORE_PROJECT` を再確認します。Firestore関連ならプロジェクト、認証情報、実行用アカウントを確認します。 |
 | Secret の取得失敗、アプリの起動ログがない | Step 4 でシークレットの有効なバージョンとバックエンド実行用アカウントの参照権限を確認します。 |
 | Docker の `docker_engine` に接続できない | Docker Desktop を起動し、`docker version` で Server 情報も表示されてからビルドを再実行します。 |
@@ -215,30 +174,34 @@ gcloud run services logs read backend --region=$REGION --project=$PROJECT_ID --l
 既存イメージにサンプルが含まれ、パスだけが原因の場合は、次の更新で他の環境変数を維持したまま新しいリビジョンを作れます。更新後に上記の `describe` で最新リビジョンが Ready になったことを確認します。
 
 ```powershell
-gcloud run services update backend --region=$REGION --project=$PROJECT_ID --update-env-vars="SAMPLE_FIXTURE_PATH=/shared/fixtures/sample-project.json"
+gcloud run services update $Service --region=$REGION --project=$PROJECT_ID --update-env-vars="SAMPLE_FIXTURE_PATH=/shared/fixtures/sample-project.json"
 ```
 
 参考資料は [Cloud Run のトラブルシューティング](https://cloud.google.com/run/docs/troubleshooting) です。
 
-#### `familyhouse-proxy was not found` または証明書が `PROVISIONING` のまま
+#### 使わなくなったGoogle Cloudリソースの削除（1回だけ）
 
-前回はバックエンドサービスが2件作成済みで、URLマップとHTTPSプロキシが未作成でした。転送ルールを再実行する前に、現在の状態を確認します。
+以前の `backend` / `frontend` サービスとロードバランサー用の部品は使いません。`familyhouse-app` で案件の作成と再表示ができることを確認してから、1行ずつ実行します。存在しないものは `not found` になりますが、そのまま次へ進めます。
 
 ```powershell
-gcloud compute backend-services list --project=$PROJECT_ID
-gcloud compute url-maps list --project=$PROJECT_ID
-gcloud compute target-https-proxies list --project=$PROJECT_ID
-gcloud compute forwarding-rules list --project=$PROJECT_ID
-gcloud compute ssl-certificates describe familyhouse-cert --global --project=$PROJECT_ID --format="yaml(managed)"
-gcloud compute addresses describe familyhouse-ip --global --project=$PROJECT_ID --format="yaml(address,status,users)"
+gcloud compute forwarding-rules delete familyhouse-https --global --project=$PROJECT_ID
+gcloud compute target-https-proxies delete familyhouse-proxy --global --project=$PROJECT_ID
+gcloud compute url-maps delete familyhouse-map --global --project=$PROJECT_ID
+gcloud compute backend-services delete familyhouse-api --global --project=$PROJECT_ID
+gcloud compute backend-services delete familyhouse-web --global --project=$PROJECT_ID
+gcloud compute network-endpoint-groups delete api-neg --region=$REGION --project=$PROJECT_ID
+gcloud compute network-endpoint-groups delete web-neg --region=$REGION --project=$PROJECT_ID
+gcloud compute ssl-certificates delete familyhouse-cert --global --project=$PROJECT_ID
+gcloud compute addresses delete familyhouse-ip --global --project=$PROJECT_ID
+gcloud run services delete backend --region=$REGION --project=$PROJECT_ID
+gcloud run services delete frontend --region=$REGION --project=$PROJECT_ID
 ```
 
-1. **ホスト名を決める。** 前回の `familyhouse.example.com` は説明用です。待っても自社用には使えません。Step 5 のメールドメインと区別し、自社でDNSを設定できるホスト名を使います。既存ドメインのサブドメインでも構いません。用意できない場合はここで止め、下記のローカル手順に進みます。
-2. **Step 6 の振り分けを作る。** `familyhouse-map` の既定を `familyhouse-web`、実ホスト名の `/api/*` を `familyhouse-api` に設定します。両サービスのNEGとIAP設定も確認します。
-3. **HTTPSの入口を作る。** 実ホスト名用の証明書を別名で作成し、URLマップとともに `familyhouse-proxy` に関連付けます。その後でグローバル転送ルール `familyhouse-https` を予約IPのTCP 443に設定します。既存リソースは参照先を確認してから変更します。
-4. **DNSと証明書を確認する。** 実ホスト名のAレコードを転送ルールのIPv4アドレスに向け、AAAAレコードがある場合も接続先を確認します。上の証明書確認コマンドで名前を新しい証明書名に替え、ドメインの状態と `ACTIVE` を確認します。[Google管理証明書の確認手順](https://cloud.google.com/load-balancing/docs/ssl-certificates/google-managed-certs)
+次のものは `familyhouse-app` が使うため、**削除しません**: Firestore、Secret、Artifact Registry、サービスアカウント `familyhouse-backend-sa`（名前は以前のままですが現役です）。
 
-公開を保留する場合も、未使用の予約外部IPには料金が発生します。[料金表](https://cloud.google.com/vpc/network-pricing) を確認し、DNSや他の設定で使っておらず、同じIPを維持する必要もない場合に限り解放を検討してください。
+#### ローカルの Docker で「接続が拒否されました」と出る
+
+認証なしのローカル実行では、安全のためコンテナ内の `127.0.0.1` だけで待ち受けます。[README](README.md) の「Dockerで起動する場合」のとおり、`-e LISTEN_ADDR=0.0.0.0` と `-p 127.0.0.1:8080:8080` を両方指定します。Cloud Runでは `LISTEN_ADDR` の設定は不要です。
 
 #### ローカルで Vite が `ECONNREFUSED 127.0.0.1:8080` を出す
 

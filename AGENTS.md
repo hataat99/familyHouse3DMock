@@ -20,6 +20,7 @@
 5. `shared/` のスキーマを変更する場合は、`frontend/src/types/model.ts` と `backend/internal/model/types.go` を同時に更新する。
 6. AIの呼び出しは `backend/internal/claude` に限定し、結果は `backend/internal/assist` で検証してから返す。APIキーをフロントエンドに置かない。
 7. 診断のAI入力に、要望の発案者（顧客・会社）の区分や変更理由を含めない。
+8. 配信はルートの `Dockerfile` による1イメージ、Cloud Run 1サービス（`familyhouse-app`）に統一する。`frontend/` と `backend/` はソースコードの置き場所であり、個別のDockerfile、Nginx設定、Cloud Runサービスを作らない。
 
 ## ローカル検証コマンド
 

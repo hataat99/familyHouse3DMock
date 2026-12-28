@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { DiagnosisSkeleton } from '../components/DiagnosisSkeleton';
 import { createDiagnosis, reviewDiagnosis } from '../lib/api';
 import { currentDiagnosis } from '../lib/plan';
 import { useTask } from '../lib/useTask';
-import type { Finding } from '../types/model';
+import type { Diagnosis, Finding } from '../types/model';
 import type { StepProps } from './types';
 
 const GROUPS: { kind: Finding['kind']; title: string }[] = [
@@ -13,6 +14,19 @@ const GROUPS: { kind: Finding['kind']; title: string }[] = [
 
 const CONFIDENCE = { high: '高', medium: '中', low: '低' } as const;
 
+const DIAGNOSING = '診断しています…';
+
+/** 実行中の診断。画面を行き来しても、同じ内容の診断を二重に依頼しない。 */
+const inFlight = new Map<string, Promise<Diagnosis>>();
+
+function requestDiagnosis(projectId: string, key: string): Promise<Diagnosis> {
+  const running = inFlight.get(key);
+  if (running) return running;
+  const started = createDiagnosis(projectId).finally(() => inFlight.delete(key));
+  inFlight.set(key, started);
+  return started;
+}
+
 export function DiagnosisStep({ project, perspectives, aiEnabled, reload, goTo }: StepProps) {
   const diagnosis = currentDiagnosis(project);
   const [findings, setFindings] = useState<Finding[]>(diagnosis?.findings ?? []);
@@ -22,11 +36,25 @@ export function DiagnosisStep({ project, perspectives, aiEnabled, reload, goTo }
     setFindings(diagnosis?.findings ?? []);
   }, [diagnosis]);
 
+  const targetKey = `${project.id}:${project.latestProposalRevisionId}:${project.brief.version}`;
+  const diagnose = () =>
+    run(DIAGNOSING, async () => {
+      await requestDiagnosis(project.id, targetKey);
+      await reload();
+    });
+
+  // 有効な診断がなければ自動で始める。失敗時は自動で繰り返さず、ボタンでやり直す。
+  useEffect(() => {
+    if (project.latestProposalRevisionId && !diagnosis) void diagnose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey]);
+
   if (!project.latestProposalRevisionId) {
     return <p className="empty">先に改修案を保存してください。</p>;
   }
 
-  const stale = !diagnosis && project.diagnoses.length > 0;
+  // 自動開始の直前の描画でも、空の画面を見せない。
+  const waiting = busy === DIAGNOSING || (!diagnosis && !error);
   const patch = (id: string, values: Partial<Finding>) =>
     setFindings((list) => list.map((f) => (f.id === id ? { ...f, ...values } : f)));
   const missingReason = findings.some(
@@ -55,33 +83,30 @@ export function DiagnosisStep({ project, perspectives, aiEnabled, reload, goTo }
       <p className="hint">
         改修しない場合と比べて評価します。要望と会社の提案は区別せず、同じ基準で診断します。
       </p>
-      <div className="row">
-        <button
-          className={`btn ${diagnosis ? '' : 'primary'}`}
-          disabled={busy !== ''}
-          onClick={() =>
-            void run('診断しています…', async () => {
-              await createDiagnosis(project.id);
-              await reload();
-            })
-          }
-        >
-          {diagnosis ? '診断し直す' : aiEnabled ? 'AIで診断する' : '一般的な確認項目を表示'}
-        </button>
-        {diagnosis && (
-          <span className={`badge ${diagnosis.reviewed ? 'badge-ok' : 'badge-warn'}`}>
-            {diagnosis.reviewed ? '担当者確認済み' : '未確認（お客さんの画面には出ません）'}
-          </span>
-        )}
-      </div>
-      {stale && <p className="notice">改修案か要望が変わったため、再診断が必要です。</p>}
+      {!waiting && (
+        <div className="row">
+          <button
+            className={`btn ${diagnosis ? '' : 'primary'}`}
+            disabled={busy !== ''}
+            onClick={() => void diagnose()}
+          >
+            {diagnosis ? '診断し直す' : 'もう一度診断する'}
+          </button>
+          {diagnosis && (
+            <span className={`badge ${diagnosis.reviewed ? 'badge-ok' : 'badge-warn'}`}>
+              {diagnosis.reviewed ? '担当者確認済み' : '未確認（お客さんの画面には出ません）'}
+            </span>
+          )}
+        </div>
+      )}
       {!aiEnabled && (
         <p className="notice">Claude APIキーが未設定です。この住宅に固有のAI診断は行いません。</p>
       )}
-      {busy && <p className="hint" role="status">{busy}</p>}
+      {busy && !waiting && <p className="hint" role="status">{busy}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
 
-      {diagnosis && (
+      {waiting && <DiagnosisSkeleton />}
+      {diagnosis && !waiting && (
         <>
           <details className="accordion">
             <summary>計算した変更点（{diagnosis.facts.length}件）</summary>

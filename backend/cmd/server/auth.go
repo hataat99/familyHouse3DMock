@@ -16,9 +16,19 @@ import (
 )
 
 func secureHandler(s *Server) (http.Handler, string, error) {
+	web, err := staticHandler(os.Getenv("STATIC_DIR"))
+	if err != nil {
+		return nil, "", err
+	}
 	mode := os.Getenv("AUTH_MODE")
 	if (mode == "" || mode == "off") && os.Getenv("K_SERVICE") == "" {
-		return withCORS(s.routes()), "127.0.0.1", nil
+		// Without authentication, listen on this machine only. A local container must
+		// set LISTEN_ADDR=0.0.0.0 and publish its port on the host's 127.0.0.1.
+		addr := os.Getenv("LISTEN_ADDR")
+		if addr == "" {
+			addr = "127.0.0.1"
+		}
+		return withCORS(dispatch(web, s.routes())), addr, nil
 	}
 	aud, domain, project := os.Getenv("IAP_AUDIENCE"), os.Getenv("ALLOWED_EMAIL_DOMAINS"), os.Getenv("FIRESTORE_PROJECT")
 	if mode != "iap" || aud == "" || strings.TrimSpace(domain) == "" || project == "" {
@@ -28,13 +38,13 @@ func secureHandler(s *Server) (http.Handler, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	return authenticated(s, web, db, aud, domain), "", nil
+}
+
+func authenticated(s *Server, web http.Handler, db *firestore.Client, aud, domain string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if r.Method == "GET" && r.URL.Path == "/api/health" {
-			s.handleHealth(w, r)
-			return
-		}
 		jwt := r.Header.Get("X-Goog-IAP-JWT-Assertion")
 		if jwt == "" {
 			http.Error(w, "Unauthorized", 401)
@@ -43,6 +53,14 @@ func secureHandler(s *Server) (http.Handler, string, error) {
 		p, err := idtoken.Validate(r.Context(), jwt, aud)
 		if err != nil || !allowed(p, domain) {
 			http.Error(w, "Forbidden", 403)
+			return
+		}
+		if !apiPath(r.URL.Path) {
+			web.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == "GET" && r.URL.Path == "/api/health" {
+			s.handleHealth(w, r)
 			return
 		}
 		copyServer := *s
@@ -58,7 +76,7 @@ func secureHandler(s *Server) (http.Handler, string, error) {
 			copyServer.store = nil
 		}
 		copyServer.routes().ServeHTTP(w, r)
-	}), "", nil
+	})
 }
 
 func allowed(p *idtoken.Payload, domains string) bool {

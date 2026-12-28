@@ -7,3 +7,10 @@
 !shared/
 !shared/fixtures/
 !shared/fixtures/sample-project.json
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/**

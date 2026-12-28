@@ -40,7 +40,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	ai := claude.New(os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("ANTHROPIC_MODEL"))
+	// A key piped into Secret Manager from PowerShell ends with a newline.
+	ai := claude.New(strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")), os.Getenv("ANTHROPIC_MODEL"))
 	srv := &Server{store: mem, assist: assist.New(ai), log: logger}
 	handler, addr, err := secureHandler(srv)
 	if err != nil {
