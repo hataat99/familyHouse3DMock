@@ -18,6 +18,8 @@
 3. 版（revision）は上書きせず、新しい版として追加する。
 4. 個人名・住所・連絡先はAI送信データに含めない。
 5. `shared/` のスキーマを変更する場合は、`frontend/src/types/model.ts` と `backend/internal/model/types.go` を同時に更新する。
+6. AIの呼び出しは `backend/internal/claude` に限定し、結果は `backend/internal/assist` で検証してから返す。APIキーをフロントエンドに置かない。
+7. 診断のAI入力に、要望の発案者（顧客・会社）の区分や変更理由を含めない。
 
 ## ローカル検証コマンド
 

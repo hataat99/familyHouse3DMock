@@ -44,10 +44,23 @@ export interface Opening {
   sillHeight: number;
 }
 
+export type FixtureCategory =
+  | 'kitchen'
+  | 'counter'
+  | 'table'
+  | 'chair'
+  | 'appliance'
+  | 'storage'
+  | 'sofa'
+  | 'bed'
+  | 'bath'
+  | 'toilet'
+  | 'washstand';
+
 export interface Fixture {
   id: string;
   name: string;
-  category: 'kitchen' | 'counter' | 'table' | 'chair' | 'appliance' | 'storage';
+  category: FixtureCategory;
   x: number;
   y: number;
   width: number;
@@ -86,6 +99,106 @@ export interface Revision {
   createdBy: string;
   createdAt: string;
   model: BuildingModel;
+  ops?: PlanOp[];
+}
+
+export interface PlanOp {
+  id: string;
+  type: 'remove_wall' | 'set_floor' | 'add_fixture' | 'remove_fixture' | 'move_fixture';
+  targetId: string;
+  materialId: string;
+  category: FixtureCategory | '';
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  height: number;
+  reason: string;
+  briefItemIds: string[];
+}
+
+export interface BriefItem {
+  id: string;
+  origin: 'customer' | 'company';
+  perspectiveId: string;
+  text: string;
+  priority: 'must' | 'want';
+}
+
+export type Decision = 'adopted' | 'excluded' | 'later';
+
+export interface Brief {
+  version: number;
+  description: string;
+  items: BriefItem[];
+  decisions: Record<string, Decision>;
+}
+
+export interface Perspective {
+  id: string;
+  label: string;
+  question: string;
+}
+
+export type AssistMode = 'ai' | 'rules';
+
+export interface Suggestion {
+  perspectiveId: string;
+  reason: string;
+  question: string;
+  idea: string;
+}
+
+export interface LayoutDraft {
+  mode: AssistMode;
+  /** AIへ修正を頼むときにそのまま送り返す中間データ。画面では解釈しない。 */
+  spec: unknown;
+  model: BuildingModel;
+  assumptions: string[];
+  questions: string[];
+}
+
+export interface Fact {
+  id: string;
+  label: string;
+  value: string;
+  targetIds: string[];
+}
+
+export interface Finding {
+  id: string;
+  kind: 'merit' | 'demerit' | 'check';
+  perspectiveId: string;
+  title: string;
+  detail: string;
+  premise: string;
+  countermeasure: string;
+  confidence: 'high' | 'medium' | 'low';
+  evidence: string[];
+  visible: boolean;
+  staffNote: string;
+}
+
+export interface Diagnosis {
+  id: string;
+  revisionId: string;
+  briefVersion: number;
+  mode: AssistMode;
+  createdAt: string;
+  scope: string;
+  facts: Fact[];
+  findings: Finding[];
+  reviewed: boolean;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  updatedAt: string;
+  latestExistingRevisionId: string;
+  latestProposalRevisionId: string;
+  revisionCount: number;
 }
 
 export interface Viewpoint {
@@ -105,6 +218,8 @@ export interface Project {
   latestProposalRevisionId: string;
   revisions: Revision[];
   viewpoints: Viewpoint[];
+  brief: Brief;
+  diagnoses: Diagnosis[];
 }
 
 export interface CameraSnapshot {

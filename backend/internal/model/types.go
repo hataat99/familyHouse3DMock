@@ -87,6 +87,74 @@ type Revision struct {
 	CreatedBy              string        `json:"createdBy"`
 	CreatedAt              string        `json:"createdAt"`
 	Model                  BuildingModel `json:"model"`
+	Ops                    []PlanOp      `json:"ops,omitempty"` // 現況からの変更内容（改修案のみ）
+}
+
+// PlanOp is one change applied to the existing model to build a proposal.
+type PlanOp struct {
+	ID           string   `json:"id"`
+	Type         string   `json:"type"` // remove_wall | set_floor | add_fixture | remove_fixture | move_fixture
+	TargetID     string   `json:"targetId"`
+	MaterialID   string   `json:"materialId"`
+	Category     string   `json:"category"`
+	Name         string   `json:"name"`
+	X            float64  `json:"x"`
+	Y            float64  `json:"y"`
+	Width        float64  `json:"width"`
+	Depth        float64  `json:"depth"`
+	Height       float64  `json:"height"`
+	Reason       string   `json:"reason"`
+	BriefItemIDs []string `json:"briefItemIds"`
+}
+
+// BriefItem is a customer request or a company proposal.
+type BriefItem struct {
+	ID            string `json:"id"`
+	Origin        string `json:"origin"` // customer | company
+	PerspectiveID string `json:"perspectiveId"`
+	Text          string `json:"text"`
+	Priority      string `json:"priority"` // must | want
+}
+
+type Brief struct {
+	Version     int               `json:"version"`
+	Description string            `json:"description"`
+	Items       []BriefItem       `json:"items"`
+	Decisions   map[string]string `json:"decisions"` // perspectiveId -> adopted | excluded | later
+}
+
+// Fact is a value computed by the program, never by the AI.
+type Fact struct {
+	ID        string   `json:"id"`
+	Label     string   `json:"label"`
+	Value     string   `json:"value"`
+	TargetIDs []string `json:"targetIds"`
+}
+
+type Finding struct {
+	ID             string   `json:"id"`
+	Kind           string   `json:"kind"` // merit | demerit | check
+	PerspectiveID  string   `json:"perspectiveId"`
+	Title          string   `json:"title"`
+	Detail         string   `json:"detail"`
+	Premise        string   `json:"premise"`
+	Countermeasure string   `json:"countermeasure"`
+	Confidence     string   `json:"confidence"` // high | medium | low
+	Evidence       []string `json:"evidence"`
+	Visible        bool     `json:"visible"`
+	StaffNote      string   `json:"staffNote"`
+}
+
+type Diagnosis struct {
+	ID           string    `json:"id"`
+	RevisionID   string    `json:"revisionId"`
+	BriefVersion int       `json:"briefVersion"`
+	Mode         string    `json:"mode"` // ai | rules
+	CreatedAt    string    `json:"createdAt"`
+	Scope        string    `json:"scope"`
+	Facts        []Fact    `json:"facts"`
+	Findings     []Finding `json:"findings"`
+	Reviewed     bool      `json:"reviewed"`
 }
 
 type Viewpoint struct {
@@ -106,6 +174,8 @@ type Project struct {
 	LatestProposalRevisionID string      `json:"latestProposalRevisionId"`
 	Revisions                []Revision  `json:"revisions"`
 	Viewpoints               []Viewpoint `json:"viewpoints"`
+	Brief                    Brief       `json:"brief"`
+	Diagnoses                []Diagnosis `json:"diagnoses"`
 }
 
 type ProjectSummary struct {

@@ -1,458 +1,168 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FloorPlan2D } from './components/FloorPlan2D';
-import { Scene3D } from './components/Scene3D';
-import { fetchProject, saveViewpoint } from './lib/api';
-import { m2ToJo, m2ToTsubo, polygonAreaM2 } from './lib/coords';
-import type {
-  CameraSnapshot,
-  Project,
-  Revision,
-  Selection,
-  Viewpoint,
-} from './types/model';
+import { useCallback, useEffect, useState } from 'react';
+import { createProject, fetchHealth, fetchPerspectives, fetchProject, fetchProjects } from './lib/api';
+import { useTask } from './lib/useTask';
+import { BriefStep } from './steps/BriefStep';
+import { DiagnosisStep } from './steps/DiagnosisStep';
+import { IntakeStep } from './steps/IntakeStep';
+import { PlanStep } from './steps/PlanStep';
+import { PresentStep } from './steps/PresentStep';
+import type { StepId } from './steps/types';
+import type { Perspective, Project, ProjectSummary } from './types/model';
 
-type ViewMode = '3d' | '2d' | 'split';
+const STEPS: { id: StepId; label: string }[] = [
+  { id: 'intake', label: '1. 現況' },
+  { id: 'brief', label: '2. 要望と視点' },
+  { id: 'plan', label: '3. 改修案' },
+  { id: 'diagnosis', label: '4. 診断' },
+  { id: 'present', label: '5. 提案' },
+];
 
-const DEFAULT_CAMERA: CameraSnapshot = {
-  position: [8.6, 6.2, 4.6],
-  target: [3.2, 0.8, -2.3],
-  fov: 42,
-};
-
-const SOURCE_LABEL: Record<string, string> = {
-  measured: '現地採寸',
-  drawing: '既存図面',
-  assumed: '仮定（要確認）',
-};
+function canOpen(step: StepId, project: Project): boolean {
+  if (step === 'intake') return true;
+  if (step === 'diagnosis') return project.latestProposalRevisionId !== '';
+  return project.latestExistingRevisionId !== '';
+}
 
 export function App() {
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [perspectives, setPerspectives] = useState<Perspective[]>([]);
+  const [aiEnabled, setAiEnabled] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
-  const [apiStatus, setApiStatus] = useState<'loading' | 'connected' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState<string>('');
-  const [activeKind, setActiveKind] = useState<'existing' | 'proposal'>('proposal');
-  const [viewMode, setViewMode] = useState<ViewMode>('3d');
-  const [presentationMode, setPresentationMode] = useState(false);
-  const [lowWallMode, setLowWallMode] = useState(false);
-  const [showDimensions, setShowDimensions] = useState(true);
-  const [selection, setSelection] = useState<Selection>(null);
-  const [newVpName, setNewVpName] = useState('');
-  const [cameraCommand, setCameraCommand] = useState<{
-    seq: number;
-    snapshot: CameraSnapshot;
-  } | null>(null);
-  const latestCameraRef = useRef<CameraSnapshot>(DEFAULT_CAMERA);
+  const [step, setStep] = useState<StepId>('intake');
+  const [presenting, setPresenting] = useState(false);
+  const [name, setName] = useState('');
+  const { busy, error, run } = useTask();
 
-  const load = useCallback(async () => {
-    setApiStatus('loading');
-    setErrorMessage('');
-    try {
-      const data = await fetchProject();
-      setProject(data);
-      setApiStatus('connected');
-    } catch (err) {
-      setApiStatus('error');
-      setErrorMessage(
-        err instanceof Error
-          ? `${err.message} — backend（go run ./cmd/server）が起動しているか確認してください。`
-          : 'API接続エラー'
-      );
-    }
-  }, []);
+  const loadHome = useCallback(
+    () =>
+      run('読み込んでいます…', async () => {
+        const [list, master, health] = await Promise.all([
+          fetchProjects(),
+          fetchPerspectives(),
+          fetchHealth(),
+        ]);
+        setProjects(list);
+        setPerspectives(master);
+        setAiEnabled(health.ai);
+      }),
+    [run]
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadHome();
+  }, [loadHome]);
 
-  const activeRevision: Revision | null = useMemo(() => {
-    if (!project) return null;
-    const targetId =
-      activeKind === 'existing'
-        ? project.latestExistingRevisionId
-        : project.latestProposalRevisionId;
+  const projectId = project?.id;
+  const reload = useCallback(async () => {
+    if (projectId) setProject(await fetchProject(projectId));
+  }, [projectId]);
+
+  const open = (p: Project) => {
+    setProject(p);
+    setPresenting(false);
+    setStep(p.latestProposalRevisionId ? 'present' : p.latestExistingRevisionId ? 'brief' : 'intake');
+  };
+
+  if (!project) {
     return (
-      project.revisions.find((r) => r.id === targetId) ??
-      project.revisions.find((r) => r.kind === activeKind) ??
-      project.revisions[0] ??
-      null
+      <div className="home">
+        <h1>リフォーム提案サポート</h1>
+        <form
+          className="step-card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            void run('作成しています…', async () => {
+              open(await createProject(name.trim()));
+              setName('');
+            });
+          }}
+        >
+          <h2>新しい提案を始める</h2>
+          <div className="row">
+            <input
+              className="input"
+              aria-label="案件名"
+              placeholder="案件名（例：A邸 キッチン改修）"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <button className="btn primary" disabled={busy !== '' || !name.trim()}>始める</button>
+          </div>
+          <p className="hint">お客さんの氏名や住所は入れず、社内で分かる名前を付けてください。</p>
+        </form>
+        {busy && <p className="hint" role="status">{busy}</p>}
+        {error && (
+          <p className="error-text" role="alert">
+            {error} <button className="btn" onClick={() => void loadHome()}>再読み込み</button>
+          </p>
+        )}
+        <h2>保存した案件</h2>
+        {projects.map((p) => (
+          <button
+            key={p.id}
+            className="btn project-row"
+            disabled={busy !== ''}
+            onClick={() =>
+              void run('開いています…', async () => {
+                open(await fetchProject(p.id));
+              })
+            }
+          >
+            <span>{p.name}</span>
+            <span className="hint">{new Date(p.updatedAt).toLocaleDateString('ja-JP')}</span>
+          </button>
+        ))}
+      </div>
     );
-  }, [project, activeKind]);
+  }
 
-  const totalAreaM2 = useMemo(() => {
-    if (!activeRevision) return 0;
-    return polygonAreaM2(activeRevision.model.floor.outline);
-  }, [activeRevision]);
-
-  const assumedCount = useMemo(() => {
-    if (!activeRevision) return 0;
-    const m = activeRevision.model;
-    return (
-      m.walls.filter((w) => w.dimensionSource === 'assumed' || !w.confirmed).length +
-      m.rooms.filter((r) => r.dimensionSource === 'assumed' || !r.confirmed).length
-    );
-  }, [activeRevision]);
-
-  const applyViewpoint = useCallback((vp: Viewpoint) => {
-    setLowWallMode(vp.lowWallMode);
-    setCameraCommand((prev) => ({
-      seq: (prev?.seq ?? 0) + 1,
-      snapshot: {
-        position: vp.cameraPosition,
-        target: vp.target,
-        fov: vp.fov,
-      },
-    }));
-  }, []);
-
-  const handleResetView = useCallback(() => {
-    setLowWallMode(false);
-    setCameraCommand((prev) => ({
-      seq: (prev?.seq ?? 0) + 1,
-      snapshot: DEFAULT_CAMERA,
-    }));
-  }, []);
-
-  const handleSaveViewpoint = useCallback(async () => {
-    if (!project || !newVpName.trim()) return;
-    try {
-      const saved = await saveViewpoint(project.id, {
-        name: newVpName.trim(),
-        cameraPosition: latestCameraRef.current.position,
-        target: latestCameraRef.current.target,
-        fov: latestCameraRef.current.fov,
-        lowWallMode,
-      });
-      setProject((prev) =>
-        prev ? { ...prev, viewpoints: [...prev.viewpoints, saved] } : prev
-      );
-      setNewVpName('');
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : '視点保存に失敗しました');
-    }
-  }, [project, newVpName, lowWallMode]);
-
-  const selectionDetail = useMemo(() => {
-    if (!activeRevision || !selection) return null;
-    const m = activeRevision.model;
-    if (selection.kind === 'wall') {
-      const w = m.walls.find((x) => x.id === selection.id);
-      if (!w) return null;
-      const len = Math.round(Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]));
-      return {
-        title: w.label,
-        rows: [
-          ['種別', w.exterior ? '外壁・界壁' : '間仕切り壁'],
-          ['長さ', `${len.toLocaleString()} mm`],
-          ['厚さ', `${w.thickness} mm`],
-          ['高さ', `${w.height} mm`],
-          ['寸法根拠', SOURCE_LABEL[w.dimensionSource ?? ''] ?? '未設定'],
-          ['確認状況', w.confirmed ? '確認済み' : '要現地確認'],
-          ...(w.note ? [['メモ', w.note] as [string, string]] : []),
-        ],
-      };
-    }
-    if (selection.kind === 'opening') {
-      const op = m.openings.find((x) => x.id === selection.id);
-      if (!op) return null;
-      return {
-        title: op.label,
-        rows: [
-          ['種別', op.type === 'window' ? '窓' : '出入口・建具'],
-          ['幅', `${op.width} mm`],
-          ['高さ', `${op.height} mm`],
-          ['床からの下端高', `${op.sillHeight} mm`],
-          ['壁始点から', `${op.offset} mm`],
-        ],
-      };
-    }
-    if (selection.kind === 'room') {
-      const r = m.rooms.find((x) => x.id === selection.id);
-      if (!r) return null;
-      const area = polygonAreaM2(r.polygon);
-      const floorMat = m.materials.find((x) => x.id === r.floorMaterialId);
-      return {
-        title: r.name,
-        rows: [
-          ['面積', `${area.toFixed(1)} ㎡（約${m2ToJo(area).toFixed(1)}畳）`],
-          ['床仕上げ', floorMat?.name ?? r.floorMaterialId],
-          ['寸法根拠', SOURCE_LABEL[r.dimensionSource ?? ''] ?? '未設定'],
-          ['確認状況', r.confirmed ? '確認済み' : '要現地確認'],
-        ],
-      };
-    }
-    if (selection.kind === 'fixture') {
-      const f = m.fixtures.find((x) => x.id === selection.id);
-      if (!f) return null;
-      return {
-        title: f.name,
-        rows: [
-          ['カテゴリ', f.category],
-          ['幅 (W)', `${f.width} mm`],
-          ['奥行 (D)', `${f.depth} mm`],
-          ['高さ (H)', `${f.height} mm`],
-        ],
-      };
-    }
-    return null;
-  }, [activeRevision, selection]);
+  const props = { project, perspectives, aiEnabled, reload, goTo: setStep };
 
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">FH</span>
-          <div>
-            <div className="brand-title">
-              {project ? project.name : 'FamilyHouse3DMock'}
-            </div>
-            <div className="brand-sub">
-              {presentationMode ? '顧客向け提案モード' : '社内編集・比較ビューア（ローカル版）'}
-            </div>
-          </div>
-          {!presentationMode && (
-            <span
-              className={`badge ${apiStatus === 'connected' ? 'badge-ok' : 'badge-warn'}`}
-            >
-              {apiStatus === 'connected'
-                ? 'Go API 接続済み'
-                : apiStatus === 'loading'
-                  ? '読み込み中...'
-                  : 'API未接続'}
-            </span>
-          )}
+          <div className="brand-title">{project.name}</div>
         </div>
-
-        <div className="toolbar-group">
-          <button
-            className={`btn ${activeKind === 'existing' ? 'active' : ''}`}
-            onClick={() => setActiveKind('existing')}
-          >
-            現況
-          </button>
-          <button
-            className={`btn ${activeKind === 'proposal' ? 'active' : ''}`}
-            onClick={() => setActiveKind('proposal')}
-          >
-            改修案
-          </button>
-          <button
-            className={`btn ${viewMode === '3d' ? 'active' : ''}`}
-            onClick={() => setViewMode('3d')}
-          >
-            3D
-          </button>
-          <button
-            className={`btn ${viewMode === '2d' ? 'active' : ''}`}
-            onClick={() => setViewMode('2d')}
-          >
-            2D
-          </button>
-          <button
-            className={`btn ${viewMode === 'split' ? 'active' : ''}`}
-            onClick={() => setViewMode('split')}
-          >
-            分割
-          </button>
-          <button
-            className={`btn ${presentationMode ? 'primary' : ''}`}
-            onClick={() => setPresentationMode((v) => !v)}
-          >
-            {presentationMode ? '編集モードへ戻る' : '提案モード'}
-          </button>
-        </div>
-      </header>
-
-      {errorMessage && (
-        <div className="error-banner">
-          {errorMessage}{' '}
-          <button className="btn" onClick={() => void load()}>
-            再試行
-          </button>
-        </div>
-      )}
-
-      <main className={`workspace ${presentationMode ? 'presentation' : ''}`}>
-        {!presentationMode && (
-          <aside className="sidebar left">
-            <div className="panel-section">
-              <h3>表示中の版</h3>
-              <div className="card">
-                <strong>{activeRevision?.label ?? '—'}</strong>
-                <p className="hint" style={{ marginTop: 6 }}>
-                  {activeRevision?.summary ?? ''}
-                </p>
-              </div>
-            </div>
-
-            <div className="panel-section">
-              <h3>保存視点</h3>
-              <div className="viewpoint-list">
-                {(project?.viewpoints ?? []).map((vp) => (
-                  <button
-                    key={vp.id}
-                    className="btn vp-btn"
-                    onClick={() => applyViewpoint(vp)}
-                  >
-                    {vp.name}
-                  </button>
-                ))}
-              </div>
-              <div className="vp-save-row">
-                <input
-                  className="input"
-                  placeholder="新しい視点名"
-                  value={newVpName}
-                  onChange={(e) => setNewVpName(e.target.value)}
-                />
-                <button
-                  className="btn primary"
-                  onClick={() => void handleSaveViewpoint()}
-                  disabled={!newVpName.trim()}
-                >
-                  保存
-                </button>
-              </div>
-            </div>
-
-            <div className="panel-section">
-              <h3>操作ガイド</h3>
-              <p className="hint">
-                ・左ドラッグ / 1本指：回転
-                <br />
-                ・ホイール / ピンチ：拡大縮小
-                <br />
-                ・右ドラッグ / 2本指：平行移動
-                <br />
-                ・部材クリック：2D/3D連動選択
-              </p>
-            </div>
-          </aside>
-        )}
-
-        <section className="viewport-area">
-          {!activeRevision ? (
-            <div className="canvas-host" style={{ display: 'grid', placeItems: 'center' }}>
-              <p className="hint">データを読み込んでいます...</p>
-            </div>
-          ) : viewMode === '3d' ? (
-            <Scene3D
-              model={activeRevision.model}
-              selection={selection}
-              lowWallMode={lowWallMode}
-              cameraCommand={cameraCommand}
-              onSelect={setSelection}
-              onCameraChange={(snap) => {
-                latestCameraRef.current = snap;
+        {!presenting && (
+          <nav className="toolbar-group" aria-label="工程">
+            {STEPS.map((s) => (
+              <button
+                key={s.id}
+                className={`btn ${step === s.id ? 'active' : ''}`}
+                aria-current={step === s.id ? 'step' : undefined}
+                disabled={!canOpen(s.id, project)}
+                onClick={() => setStep(s.id)}
+              >
+                {s.label}
+              </button>
+            ))}
+            <button
+              className="btn"
+              onClick={() => {
+                setProject(null);
+                void loadHome();
               }}
-            />
-          ) : viewMode === '2d' ? (
-            <FloorPlan2D
-              model={activeRevision.model}
-              selection={selection}
-              showDimensions={showDimensions}
-              onSelect={setSelection}
-            />
-          ) : (
-            <div className="split-host">
-              <div className="split-pane">
-                <FloorPlan2D
-                  model={activeRevision.model}
-                  selection={selection}
-                  showDimensions={showDimensions}
-                  onSelect={setSelection}
-                />
-              </div>
-              <div className="split-pane">
-                <Scene3D
-                  model={activeRevision.model}
-                  selection={selection}
-                  lowWallMode={lowWallMode}
-                  cameraCommand={cameraCommand}
-                  onSelect={setSelection}
-                  onCameraChange={(snap) => {
-                    latestCameraRef.current = snap;
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="floating-controls">
-            <button
-              className={`btn ${lowWallMode ? 'active' : ''}`}
-              onClick={() => setLowWallMode((v) => !v)}
             >
-              壁を低く表示
+              案件一覧
             </button>
-            <button
-              className={`btn ${showDimensions ? 'active' : ''}`}
-              onClick={() => setShowDimensions((v) => !v)}
-            >
-              寸法線
-            </button>
-            <button className="btn" onClick={handleResetView}>
-              視点リセット
-            </button>
-            {presentationMode &&
-              (project?.viewpoints ?? []).map((vp) => (
-                <button key={vp.id} className="btn" onClick={() => applyViewpoint(vp)}>
-                  {vp.name}
-                </button>
-              ))}
-          </div>
-
-          <div className="disclaimer">
-            完成イメージです。寸法・仕上げ・施工可否は現地調査等により変わる場合があります。
-          </div>
-        </section>
-
-        {!presentationMode && (
-          <aside className="sidebar right">
-            <div className="panel-section">
-              <h3>選択部材のプロパティ</h3>
-              {selectionDetail ? (
-                <div className="card">
-                  <div style={{ fontWeight: 700, marginBottom: 8 }}>
-                    {selectionDetail.title}
-                  </div>
-                  <div className="prop-table">
-                    {selectionDetail.rows.map(([k, v]) => (
-                      <div key={k} style={{ display: 'contents' }}>
-                        <span className="prop-label">{k}</span>
-                        <span className="prop-value">{v}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="card">
-                  <p className="hint">2D図面または3Dモデル上の壁・窓・部屋・設備をクリックすると詳細を表示します。</p>
-                </div>
-              )}
-            </div>
-
-            <div className="panel-section">
-              <h3>確認状況</h3>
-              <div className="card">
-                {assumedCount > 0 ? (
-                  <span className="badge badge-warn">
-                    要現地確認・仮定項目: {assumedCount}件
-                  </span>
-                ) : (
-                  <span className="badge badge-ok">すべての項目を確認済み</span>
-                )}
-              </div>
-            </div>
-          </aside>
+          </nav>
         )}
-      </main>
-
-      <footer className="statusbar">
-        <span>
-          対象面積: {totalAreaM2.toFixed(1)}㎡ ｜ 約{m2ToJo(totalAreaM2).toFixed(1)}畳 ｜{' '}
-          {m2ToTsubo(totalAreaM2).toFixed(2)}坪
-        </span>
-        <span>座標系: mm / Z-up（現況・改修案で原点共有）</span>
-      </footer>
+      </header>
+      {step === 'intake' && <IntakeStep key={project.id} {...props} />}
+      {step === 'brief' && <BriefStep key={project.id} {...props} />}
+      {step === 'plan' && <PlanStep key={project.id} {...props} />}
+      {step === 'diagnosis' && <DiagnosisStep key={project.id} {...props} />}
+      {step === 'present' && (
+        <PresentStep
+          key={project.id}
+          {...props}
+          presenting={presenting}
+          onPresentingChange={setPresenting}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,9 @@
+**
+!backend/
+!backend/go.mod
+!backend/go.sum
+!backend/cmd/**
+!backend/internal/**
+!shared/
+!shared/fixtures/
+!shared/fixtures/sample-project.json

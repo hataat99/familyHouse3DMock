@@ -6,9 +6,42 @@ import (
 	"sort"
 )
 
+// wallsOverlap reports whether two axis-aligned walls share a stretch of the same line.
+func wallsOverlap(a, b Wall) bool {
+	for axis := 0; axis < 2; axis++ {
+		other := 1 - axis
+		if a.Start[axis] != a.End[axis] || b.Start[axis] != b.End[axis] || a.Start[axis] != b.Start[axis] {
+			continue
+		}
+		lo := math.Max(math.Min(a.Start[other], a.End[other]), math.Min(b.Start[other], b.End[other]))
+		hi := math.Min(math.Max(a.Start[other], a.End[other]), math.Max(b.Start[other], b.End[other]))
+		if hi-lo > 1e-6 {
+			return true
+		}
+	}
+	return false
+}
+
+// selfIntersects reports whether any two edges of the polygon properly cross.
+func selfIntersects(p []Point2D) bool {
+	cross := func(a, b, c Point2D) float64 {
+		return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+	}
+	n := len(p)
+	for i := 0; i < n; i++ {
+		for j := i + 1; j < n; j++ {
+			a, b, c, d := p[i], p[(i+1)%n], p[j], p[(j+1)%n]
+			if cross(a, b, c)*cross(a, b, d) < 0 && cross(c, d, a)*cross(c, d, b) < 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Validate checks basic geometric and referential integrity of a BuildingModel.
 func Validate(m BuildingModel) ValidationResult {
-	var errs []ValidationIssue
+	errs := []ValidationIssue{}
 	add := func(code, target, msg string) {
 		errs = append(errs, ValidationIssue{Code: code, Target: target, Message: msg})
 	}
@@ -24,6 +57,15 @@ func Validate(m BuildingModel) ValidationResult {
 	}
 	if len(m.Floor.Outline) < 3 {
 		add("FLOOR_OUTLINE", m.Floor.ID, "床の外周には3点以上が必要です")
+	} else if selfIntersects(m.Floor.Outline) {
+		add("FLOOR_SELF_INTERSECT", m.Floor.ID, "床の外周が自己交差しています")
+	}
+	for i := range m.Walls {
+		for j := i + 1; j < len(m.Walls); j++ {
+			if wallsOverlap(m.Walls[i], m.Walls[j]) {
+				add("WALL_OVERLAP", m.Walls[j].ID, fmt.Sprintf("壁が重複しています: %s と %s", m.Walls[i].ID, m.Walls[j].ID))
+			}
+		}
 	}
 
 	materialSet := make(map[string]bool, len(m.Materials))

@@ -123,7 +123,7 @@
           "name": { "type": "string" },
           "category": {
             "type": "string",
-            "enum": ["kitchen", "counter", "table", "chair", "appliance", "storage"]
+            "enum": ["kitchen", "counter", "table", "chair", "appliance", "storage", "sofa", "bed", "bath", "toilet", "washstand"]
           },
           "x": { "type": "number" },
           "y": { "type": "number" },

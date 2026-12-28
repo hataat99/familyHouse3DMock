@@ -9,20 +9,28 @@ import (
 	"strings"
 	"time"
 
+	"familyhouse3dmock/backend/internal/assist"
+	"familyhouse3dmock/backend/internal/claude"
 	"familyhouse3dmock/backend/internal/model"
 	"familyhouse3dmock/backend/internal/store"
 )
 
 type Server struct {
-	store store.Store
-	log   *slog.Logger
+	store  store.Store
+	assist *assist.Assistant
+	log    *slog.Logger
 }
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
 	fixturePath := os.Getenv("SAMPLE_FIXTURE_PATH")
+	dataDir := os.Getenv("DATA_DIR")
+	if dataDir == "" {
+		dataDir = "data"
+	}
 	mem, err := store.NewMemoryStoreFromFixture(
+		dataDir,
 		fixturePath,
 		"../shared/fixtures/sample-project.json",
 		"shared/fixtures/sample-project.json",
@@ -32,7 +40,26 @@ func main() {
 		os.Exit(1)
 	}
 
-	srv := &Server{store: mem, log: logger}
+	ai := claude.New(os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("ANTHROPIC_MODEL"))
+	srv := &Server{store: mem, assist: assist.New(ai), log: logger}
+	handler, addr, err := secureHandler(srv)
+	if err != nil {
+		logger.Error("security configuration", "error", err)
+		os.Exit(1)
+	}
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	server := &http.Server{Addr: addr + ":" + port, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	logger.Info("backend server listening", "addr", server.Addr)
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		logger.Error("server exited", "error", err)
+		os.Exit(1)
+	}
+}
+
+func (srv *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", srv.handleHealth)
 	mux.HandleFunc("GET /api/projects", srv.handleListProjects)
@@ -40,27 +67,21 @@ func main() {
 	mux.HandleFunc("POST /api/projects/{projectId}/revisions", srv.handleCreateRevision)
 	mux.HandleFunc("POST /api/projects/{projectId}/viewpoints", srv.handleCreateViewpoint)
 	mux.HandleFunc("POST /api/validate", srv.handleValidate)
+	mux.HandleFunc("GET /api/perspectives", srv.handlePerspectives)
+	mux.HandleFunc("POST /api/projects", srv.handleCreateProject)
+	mux.HandleFunc("PUT /api/projects/{projectId}/brief", srv.handleSaveBrief)
+	mux.HandleFunc("POST /api/layout", srv.handleLayout)
+	mux.HandleFunc("POST /api/projects/{projectId}/suggestions", srv.handleSuggest)
+	mux.HandleFunc("POST /api/projects/{projectId}/plan", srv.handlePlan)
+	mux.HandleFunc("POST /api/projects/{projectId}/diagnoses", srv.handleDiagnose)
+	mux.HandleFunc("PUT /api/projects/{projectId}/diagnoses/{diagnosisId}/review", srv.handleReviewDiagnosis)
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
-
-	httpServer := &http.Server{
-		Addr:              ":" + port,
-		Handler:           withCORS(mux),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-
-	logger.Info("backend server listening", "addr", httpServer.Addr)
-	if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.Error("server exited", "error", err)
-		os.Exit(1)
-	}
+	return mux
 }
 
+// handleHealth also reports whether a Claude API key is configured.
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "ai": s.assist.Enabled()})
 }
 
 func (s *Server) handleListProjects(w http.ResponseWriter, _ *http.Request) {
@@ -88,6 +109,7 @@ type createRevisionRequest struct {
 	Label                  string              `json:"label"`
 	Summary                string              `json:"summary"`
 	Model                  model.BuildingModel `json:"model"`
+	Ops                    []model.PlanOp      `json:"ops"`
 }
 
 func (s *Server) handleCreateRevision(w http.ResponseWriter, r *http.Request) {
@@ -115,6 +137,7 @@ func (s *Server) handleCreateRevision(w http.ResponseWriter, r *http.Request) {
 		Label:                  req.Label,
 		Summary:                req.Summary,
 		Model:                  req.Model,
+		Ops:                    req.Ops,
 	})
 	if err != nil {
 		switch {

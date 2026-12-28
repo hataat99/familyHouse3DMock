@@ -1,0 +1,13 @@
+node_modules/
+dist/
+backend/data/
+data/
+.env
+.env.*
+*.exe
+*.log
+.work/
+*.tmp
+*.pem
+*-key.json
+*.p12
