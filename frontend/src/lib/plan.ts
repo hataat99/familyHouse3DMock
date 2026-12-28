@@ -2,6 +2,7 @@ import type {
   BuildingModel,
   CameraSnapshot,
   Diagnosis,
+  Exterior,
   FixtureCategory,
   PlanOp,
   Project,
@@ -73,6 +74,10 @@ export function applyOps(existing: BuildingModel, ops: PlanOp[]): BuildingModel 
           }
         }
         break;
+      case 'add_solar':
+      case 'remove_solar':
+        if (m.exterior) m.exterior.solar = op.type === 'add_solar';
+        break;
       case 'add_fixture':
         if (op.category) {
           m.fixtures.push({
@@ -109,7 +114,53 @@ export function describeOp(op: PlanOp, existing: BuildingModel): string {
       return `${fixture}を撤去`;
     case 'move_fixture':
       return `${fixture}を移動`;
+    case 'add_solar':
+      return '屋根に太陽光設備を設置';
+    case 'remove_solar':
+      return '太陽光設備を取り外し';
   }
+}
+
+export const ROOF_TYPES: [Exterior['roofType'], string][] = [
+  ['gable', '切妻（三角）'],
+  ['hip', '寄棟（四方向）'],
+  ['shed', '片流れ'],
+  ['flat', '陸屋根（平ら）'],
+];
+
+export const ROOF_FACINGS: [Exterior['roofFacing'], string][] = [
+  ['south', '南'],
+  ['east', '東'],
+  ['west', '西'],
+];
+
+export const DEFAULT_EXTERIOR: Exterior = { stories: 2, roofType: 'gable', roofFacing: 'south', solar: false };
+
+export const solarLabel = (on: boolean) => (on ? '太陽光あり' : '太陽光なし');
+
+export function describeExterior(e: Exterior): string {
+  const roof = ROOF_TYPES.find(([id]) => id === e.roofType)?.[1] ?? '';
+  const facing = ROOF_FACINGS.find(([id]) => id === e.roofFacing)?.[1] ?? '';
+  return `${e.stories}階建て・${roof}${e.roofType === 'flat' ? '' : `・${facing}向き`}`;
+}
+
+/** 間取りを使わない家全体のモデル。建物の大きさは見た目の目安。 */
+export function houseModel(exterior: Exterior): BuildingModel {
+  const [w, d] = [9100, 6370];
+  return {
+    schemaVersion: '1.0',
+    unit: 'mm',
+    floor: {
+      id: 'floor-1', name: '家全体', elevation: 0, ceilingHeight: 2400,
+      outline: [[0, 0], [w, 0], [w, d], [0, d]],
+    },
+    rooms: [],
+    walls: [],
+    openings: [],
+    fixtures: [],
+    materials: [],
+    exterior,
+  };
 }
 
 export function findRevision(project: Project, id: string): Revision | null {
@@ -132,6 +183,16 @@ export function overviewCamera(model: BuildingModel): CameraSnapshot {
   const h = Math.max(...ys) - Math.min(...ys);
   const cx = (Math.min(...xs) + w / 2) / 1000;
   const cz = -(Math.min(...ys) + h / 2) / 1000;
+  if (model.exterior) {
+    // 主な屋根面と玄関側が見える斜め前から、家全体を収める。
+    const { stories, roofFacing } = model.exterior;
+    const side = roofFacing === 'west' ? -1 : 1;
+    return {
+      position: [cx + side * 12.5, 6.4 + stories * 2.2, cz + 16.5],
+      target: [cx, stories * 1.5 + 0.6, cz],
+      fov: 36,
+    };
+  }
   const scale = Math.min(2.3, Math.max(0.6, w / 6370, h / 4550));
   return {
     position: [cx + 5.4 * scale, 0.8 + 5.4 * scale, cz + 6.9 * scale],

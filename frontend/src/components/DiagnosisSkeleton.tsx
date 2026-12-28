@@ -14,10 +14,10 @@ function Card({ kind }: { kind: 'merit' | 'check' }) {
 }
 
 /** 診断結果と同じ並びの枠。文字は読み上げ用だけに置く。 */
-export function DiagnosisSkeleton() {
+export function DiagnosisSkeleton({ label }: { label?: string }) {
   return (
     <div>
-      <span className="sr-only" role="status">診断しています</span>
+      <span className="sr-only" role="status">{label || '診断しています'}</span>
       <div className="skeleton" aria-hidden="true">
         <div className="accordion"><Line width="30%" /></div>
         <Line width="18%" />

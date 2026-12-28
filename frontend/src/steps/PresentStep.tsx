@@ -1,10 +1,11 @@
+import { LoadingFrame } from '../components/LoadingFrame';
 import { useMemo, useRef, useState } from 'react';
 import { FindingList } from '../components/FindingList';
 import { FloorPlan2D } from '../components/FloorPlan2D';
 import { Scene3D } from '../components/Scene3D';
 import { saveViewpoint } from '../lib/api';
 import { m2ToJo, m2ToTsubo, polygonAreaM2 } from '../lib/coords';
-import { currentDiagnosis, findRevision, overviewCamera } from '../lib/plan';
+import { currentDiagnosis, describeExterior, findRevision, overviewCamera, solarLabel } from '../lib/plan';
 import { useTask } from '../lib/useTask';
 import type { BuildingModel, CameraSnapshot, Selection, Viewpoint } from '../types/model';
 import type { StepProps } from './types';
@@ -117,6 +118,9 @@ export function PresentStep({
   if (!existing || !revision) return <p className="empty">先に現況を保存してください。</p>;
 
   const model = revision.model;
+  const house = model.exterior;
+  const beforeLabel = existing.model.exterior ? `現況：${solarLabel(existing.model.exterior.solar)}` : '現況';
+  const afterLabel = proposal?.model.exterior ? `改修案：${solarLabel(proposal.model.exterior.solar)}` : '改修案';
   const area = polygonAreaM2(model.floor.outline);
   const unconfirmed =
     model.walls.filter((w) => !w.confirmed).length + model.rooms.filter((r) => !r.confirmed).length;
@@ -180,16 +184,16 @@ export function PresentStep({
             className={`btn ${revision.kind === 'existing' ? 'active' : ''}`}
             onClick={() => setKind('existing')}
           >
-            現況
+            {beforeLabel}
           </button>
           <button
             className={`btn ${revision.kind === 'proposal' ? 'active' : ''}`}
             disabled={!proposal}
             onClick={() => setKind('proposal')}
           >
-            改修案
+            {afterLabel}
           </button>
-          {(['3d', '2d', 'split'] as const).map((mode) => (
+          {!house && (['3d', '2d', 'split'] as const).map((mode) => (
             <button
               key={mode}
               className={`btn ${viewMode === mode ? 'active' : ''}`}
@@ -255,13 +259,16 @@ export function PresentStep({
                   保存
                 </button>
               </div>
+              {busy && <LoadingFrame compact label={busy} />}
               {error && <p className="error-text" role="alert">{error}</p>}
             </div>
           </aside>
         )}
 
         <section className="viewport-area">
-          {viewMode === 'split' ? (
+          {house ? (
+            scene3d
+          ) : viewMode === 'split' ? (
             <div className="split-host">
               <div className="split-pane">{plan2d}</div>
               <div className="split-pane split-3d">{scene3d}</div>
@@ -272,18 +279,22 @@ export function PresentStep({
             scene3d
           )}
           <div className="floating-controls">
-            <button
-              className={`btn ${lowWallMode ? 'active' : ''}`}
-              onClick={() => setLowWallMode((v) => !v)}
-            >
-              壁を低く表示
-            </button>
-            <button
-              className={`btn ${showDimensions ? 'active' : ''}`}
-              onClick={() => setShowDimensions((v) => !v)}
-            >
-              寸法線
-            </button>
+            {!house && (
+              <button
+                className={`btn ${lowWallMode ? 'active' : ''}`}
+                onClick={() => setLowWallMode((v) => !v)}
+              >
+                壁を低く表示
+              </button>
+            )}
+            {!house && viewMode !== '3d' && (
+              <button
+                className={`btn ${showDimensions ? 'active' : ''}`}
+                onClick={() => setShowDimensions((v) => !v)}
+              >
+                寸法線
+              </button>
+            )}
             <button
               className="btn"
               onClick={() => {
@@ -301,14 +312,16 @@ export function PresentStep({
               ))}
           </div>
           <div className="disclaimer">
-            完成イメージです。寸法・仕上げ・施工可否は現地調査等により変わる場合があります。
+            {house
+              ? '完成イメージです。建物の形、パネルの枚数・配置は目安で、設置できる範囲は現地調査等により変わる場合があります。'
+              : '完成イメージです。寸法・仕上げ・施工可否は現地調査等により変わる場合があります。カーテンなどの小物は演出です。'}
             {unconfirmed > 0 && '仮の寸法を含みます。'}
           </div>
         </section>
 
         {(!presenting || (diagnosis && showFindings)) && (
           <aside className="sidebar right">
-            {!presenting && (
+            {!presenting && !house && (
               <div className="panel-section">
                 <h3>選択中の部材</h3>
                 <div className="card">
@@ -344,7 +357,9 @@ export function PresentStep({
 
       <footer className="statusbar">
         <span>
-          対象面積：{area.toFixed(1)}㎡（約{m2ToJo(area).toFixed(1)}畳 / {m2ToTsubo(area).toFixed(2)}坪）
+          {house
+            ? `${describeExterior(house)}／${solarLabel(house.solar)}`
+            : `対象面積：${area.toFixed(1)}㎡（約${m2ToJo(area).toFixed(1)}畳 / ${m2ToTsubo(area).toFixed(2)}坪）`}
         </span>
         {!presenting && unconfirmed > 0 && <span>要現地確認：{unconfirmed}件</span>}
       </footer>

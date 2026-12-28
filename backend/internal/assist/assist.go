@@ -96,6 +96,7 @@ const suggestPrompt = `あなたは戸建てリフォームの打ち合わせを
 - decisions で excluded の視点は選ばない。
 - reason: この間取りや要望のどこから必要と考えたかを1文で書く。
 - question: 担当者が顧客にそのまま聞ける質問を1文で書く。
+- existing に exterior があれば家全体の太陽光設備の案件なので、間取りや室内には触れない。
 - idea: 会社から出せる提案の例を1文で書く。効果を断定せず、費用や施工可否を約束しない。`
 
 func (a *Assistant) Suggest(ctx context.Context, brief model.Brief, existing *model.BuildingModel) (Suggestions, error) {
@@ -149,6 +150,9 @@ const planPrompt = `あなたは戸建てリフォームの簡易な提案づく
 - この操作で表せない要望や、壁撤去など専門家の確認が必要な点は notes に日本語で書く。`
 
 func (a *Assistant) Plan(ctx context.Context, brief model.Brief, existing model.BuildingModel) (Plan, error) {
+	if existing.Exterior != nil {
+		return solarPlan(*existing.Exterior), nil
+	}
 	if len(brief.Items) == 0 {
 		return Plan{}, ErrInput{"先に要望か提案を1件以上登録してください"}
 	}
@@ -179,6 +183,15 @@ func (a *Assistant) Plan(ctx context.Context, brief model.Brief, existing model.
 		out.Notes = append(out.Notes, fmt.Sprintf("現況と合わない変更%d件は除外しました", dropped))
 	}
 	return out, nil
+}
+
+// solarPlan needs no AI: the only change is whether the roof has solar panels.
+func solarPlan(e model.Exterior) Plan {
+	op := model.PlanOp{ID: "solar-1", Type: "add_solar", Reason: "屋根に太陽光発電設備を設置した状態を、今の家と見比べるためです。", BriefItemIDs: []string{}}
+	if e.Solar {
+		op.Type, op.Reason = "remove_solar", "太陽光発電設備を取り外した状態を、今の家と見比べるためです。"
+	}
+	return Plan{Mode: "rules", Ops: []model.PlanOp{op}, Notes: []string{"パネルの枚数や配置は見た目の目安です。設置できる範囲と発電量は、現地調査で確認します"}}
 }
 
 func sanitizeOps(ops []model.PlanOp, brief model.Brief, m model.BuildingModel) ([]model.PlanOp, int) {

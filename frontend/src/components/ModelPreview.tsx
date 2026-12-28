@@ -14,6 +14,7 @@ interface Props {
 
 export function ModelPreview({ model, cameraKey, selection, onSelect }: Props) {
   const [mode, setMode] = useState<'2d' | '3d'>('2d');
+  const house = !!model.exterior;
   const [local, setLocal] = useState<Selection>(null);
   const current = selection === undefined ? local : selection;
   const select = onSelect ?? setLocal;
@@ -25,21 +26,21 @@ export function ModelPreview({ model, cameraKey, selection, onSelect }: Props) {
 
   return (
     <div className="preview">
-      <div className="preview-tabs">
+      {!house && <div className="preview-tabs">
         <button className={`btn ${mode === '2d' ? 'active' : ''}`} onClick={() => setMode('2d')}>
           2D
         </button>
         <button className={`btn ${mode === '3d' ? 'active' : ''}`} onClick={() => setMode('3d')}>
           3D
         </button>
-      </div>
-      {mode === '2d' ? (
+      </div>}
+      {mode === '2d' && !house ? (
         <FloorPlan2D model={model} selection={current} showDimensions onSelect={select} />
       ) : (
         <Scene3D
           model={model}
           selection={current}
-          lowWallMode
+          lowWallMode={false}
           cameraCommand={command}
           onSelect={select}
         />

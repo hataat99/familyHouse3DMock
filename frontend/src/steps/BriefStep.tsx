@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { fetchSuggestions, saveBrief } from '../lib/api';
-import { newId } from '../lib/plan';
-import { useTask } from '../lib/useTask';
+import { createPlan, fetchSuggestions, saveBrief } from '../lib/api';
+import { findRevision, newId } from '../lib/plan';
+import { LoadingFrame } from '../components/LoadingFrame';
 import type { Brief, BriefItem, Decision, Suggestion } from '../types/model';
 import type { StepProps } from './types';
 
@@ -11,16 +11,23 @@ const DECISIONS: [Decision, string][] = [
   ['excluded', '対象外'],
 ];
 
+const SOLAR_PLACEHOLDER = {
+  customer: '例：毎月の電気代を抑えたい',
+  company: '例：停電に備えて蓄電池も検討する',
+};
+
 const COLUMNS: { origin: BriefItem['origin']; title: string; placeholder: string }[] = [
   { origin: 'customer', title: 'お客さんの要望', placeholder: '例：料理中も家族と話したい' },
   { origin: 'company', title: '会社からの提案', placeholder: '例：間仕切りをなくし、カウンターを設ける' },
 ];
 
-export function BriefStep({ project, perspectives, reload, goTo }: StepProps) {
+export function BriefStep({ project, perspectives, reload, goTo, task, setDraftPlan, aiEnabled }: StepProps) {
   const [brief, setBrief] = useState<Brief>(project.brief);
   const [inputs, setInputs] = useState({ customer: '', company: '' });
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
-  const { busy, error, run } = useTask();
+  const { busy, error, run } = task;
+
+  const isHouse = !!findRevision(project, project.latestExistingRevisionId)?.model.exterior;
 
   const label = (id: string) => perspectives.find((p) => p.id === id)?.label ?? 'その他';
 
@@ -46,6 +53,7 @@ export function BriefStep({ project, perspectives, reload, goTo }: StepProps) {
     const saved = await saveBrief(project.id, { ...brief, items });
     setBrief(saved);
     setInputs({ customer: '', company: '' });
+    return saved;
   };
 
   const suggest = () =>
@@ -56,15 +64,24 @@ export function BriefStep({ project, perspectives, reload, goTo }: StepProps) {
     });
 
   const next = () =>
-    run('保存しています…', async () => {
-      await persist();
+    run('改修案を作成しています…', async () => {
+      const saved = await persist();
       await reload();
+      // 太陽光の案件は有無が変わるだけなので、要望の登録やAIがなくても案を作れる。
+      if (!isHouse && !saved.items.length) throw new Error('要望か提案を1件以上入力してください。');
+      if (!isHouse && !aiEnabled) throw new Error('要望を保存しました。改修案の作成にはClaude APIキーの設定が必要です。');
+      const result = await createPlan(project.id);
+      if (!isHouse && result.mode !== 'ai') throw new Error('改修案を生成できませんでした。AIの設定を確認してください。');
+      setDraftPlan({ ...result, existingId: project.latestExistingRevisionId, briefVersion: saved.version });
       goTo('plan');
     });
+
+  if (busy) return <div className="step-scroll"><LoadingFrame label={busy} /></div>;
 
   return (
     <div className="step-scroll">
       <h2>要望と提案を整理する</h2>
+      {isHouse && <p className="hint">太陽光設備の提案では、要望の入力は任意です。入力した内容は診断で考慮します。</p>}
       <div className="two-col">
         {COLUMNS.map(({ origin, title, placeholder }) => (
           <section key={origin} className="step-card">
@@ -116,7 +133,7 @@ export function BriefStep({ project, perspectives, reload, goTo }: StepProps) {
               <input
                 className="input"
                 aria-label={`${title}を追加`}
-                placeholder={placeholder}
+                placeholder={isHouse ? SOLAR_PLACEHOLDER[origin] : placeholder}
                 value={inputs[origin]}
                 onChange={(e) => setInputs((v) => ({ ...v, [origin]: e.target.value }))}
               />
@@ -134,7 +151,7 @@ export function BriefStep({ project, perspectives, reload, goTo }: StepProps) {
           </button>
         </div>
         {suggestions === null && (
-          <p className="hint">今の部屋と要望をもとに、聞き漏らしやすい視点と質問例を表示します。</p>
+          <p className="hint">{isHouse ? '今の家' : '今の部屋'}と要望をもとに、聞き漏らしやすい視点と質問例を表示します。</p>
         )}
         {suggestions?.length === 0 && <p className="hint">追加で提案する視点はありません。</p>}
         <div className="suggestions">
@@ -173,11 +190,11 @@ export function BriefStep({ project, perspectives, reload, goTo }: StepProps) {
         </div>
       </section>
 
-      {busy && <p className="hint" role="status">{busy}</p>}
+
       {error && <p className="error-text" role="alert">{error}</p>}
       <div className="row">
         <button className="btn primary" disabled={busy !== ''} onClick={() => void next()}>
-          保存して改修案へ
+          保存して改修案を作成
         </button>
       </div>
     </div>

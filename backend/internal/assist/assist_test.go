@@ -150,3 +150,39 @@ func TestSanitizeOps_RejectsExteriorWall(t *testing.T) {
 		t.Fatalf("kept=%d dropped=%d", len(kept), dropped)
 	}
 }
+
+func TestSolarHouse_NeedsNoFloorPlanOrAI(t *testing.T) {
+	house := func(solar bool) model.BuildingModel {
+		return model.BuildingModel{
+			SchemaVersion: "1.0", Unit: "mm",
+			Floor:    model.Floor{ID: "floor-1", CeilingHeight: 2400, Outline: []model.Point2D{{0, 0}, {9100, 0}, {9100, 6370}, {0, 6370}}},
+			Exterior: &model.Exterior{Stories: 2, RoofType: "gable", RoofFacing: "south", Solar: solar},
+		}
+	}
+	if v := model.Validate(house(true)); !v.Valid {
+		t.Fatalf("house without rooms must be valid: %+v", v.Errors)
+	}
+	bad := house(true)
+	bad.Exterior.RoofType = "dome"
+	if model.Validate(bad).Valid {
+		t.Fatal("unknown roof type must be rejected")
+	}
+	for _, had := range []bool{false, true} {
+		p, err := New(nil).Plan(context.Background(), model.Brief{}, house(had))
+		want := map[bool]string{false: "add_solar", true: "remove_solar"}[had]
+		if err != nil || len(p.Ops) != 1 || p.Ops[0].Type != want {
+			t.Fatalf("had=%v plan=%+v err=%v", had, p, err)
+		}
+		d, err := New(nil).Diagnose(context.Background(), model.Brief{}, house(had), house(!had))
+		if err != nil {
+			t.Fatal(err)
+		}
+		kinds := map[string]int{}
+		for _, f := range d.Findings {
+			kinds[f.Kind]++
+		}
+		if len(d.Facts) != 3 || kinds["merit"] == 0 || kinds["demerit"] == 0 || kinds["check"] == 0 {
+			t.Fatalf("unexpected diagnosis: %+v", d)
+		}
+	}
+}

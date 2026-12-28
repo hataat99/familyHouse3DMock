@@ -14,6 +14,18 @@ type changes struct {
 	floorRooms    []string
 	addedFixtures []string
 	allFixtures   []string
+	solarAdded    []string
+	solarRemoved  []string
+}
+
+var roofTypeName = map[string]string{"gable": "切妻屋根", "hip": "寄棟屋根", "shed": "片流れ屋根", "flat": "陸屋根"}
+var facingName = map[string]string{"south": "南", "east": "東", "west": "西"}
+
+func solarName(on bool) string {
+	if on {
+		return "あり"
+	}
+	return "なし"
 }
 
 func roomArea(p []model.Point2D) float64 {
@@ -31,6 +43,23 @@ func ComputeFacts(before, after model.BuildingModel) ([]model.Fact, changes) {
 	var ch changes
 	add := func(label, value string, ids ...string) {
 		facts = append(facts, model.Fact{ID: fmt.Sprintf("fact-%d", len(facts)+1), Label: label, Value: value, TargetIDs: append([]string{}, ids...)})
+	}
+
+	// 家全体の案件では、建物の大きさも見た目の目安なので面積は出さない。
+	if b, a := before.Exterior, after.Exterior; b != nil && a != nil {
+		add("太陽光発電設備", fmt.Sprintf("現況 %s → 改修案 %s", solarName(b.Solar), solarName(a.Solar)))
+		add("建物の階数", fmt.Sprintf("%d階建て", a.Stories))
+		roof := roofTypeName[a.RoofType]
+		if a.RoofType != "flat" {
+			roof += "（主な面は" + facingName[a.RoofFacing] + "向き）"
+		}
+		add("屋根の形", roof)
+		if a.Solar && !b.Solar {
+			ch.solarAdded = []string{"fact-1"}
+		} else if b.Solar && !a.Solar {
+			ch.solarRemoved = []string{"fact-1"}
+		}
+		return facts, ch
 	}
 
 	area := roomArea(after.Floor.Outline)
@@ -129,6 +158,7 @@ const diagnosePrompt = `あなたは戸建てリフォーム案を中立に評�
 - premise には、その所見が成り立つ条件を書く。
 - 耐震性、壁の撤去可否、法適合、費用、工期は判定せず、必要なら kind を check にして専門家や見積りでの確認を促す。
 - 情報が足りず判断できないことも check にする。
+- モデルに exterior があれば家全体の太陽光設備の案件です。間取り、室内、面積には触れず、設備の有無による違いだけを評価する。発電量、売電額、節約額、パネル枚数の数値は書かない。
 - 総合点や、採用すべきかどうかの結論は書かない。
 - scope に、確認した範囲と確認できていない範囲を1〜2文で書く。
 - title は25文字以内。`
@@ -139,6 +169,9 @@ func (a *Assistant) Diagnose(ctx context.Context, brief model.Brief, before, aft
 	d := model.Diagnosis{Mode: "rules", BriefVersion: brief.Version, Facts: facts}
 	if a.ai == nil {
 		d.Scope = "AIは使用していません。間取りの変更内容から、一般的な確認項目だけを表示しています。"
+		if after.Exterior != nil {
+			d.Scope = "AIは使用していません。太陽光設備の有無の違いから、一般的な確認項目だけを表示しています。"
+		}
 		d.Findings = ruleFindings(ch)
 		return d, nil
 	}
@@ -231,6 +264,20 @@ func ruleFindings(ch changes) []model.Finding {
 			Title: title, Detail: detail, Countermeasure: counter,
 			Premise: "一般的な傾向であり、この住宅に固有の評価ではありません。", Confidence: "low", Evidence: ids, Visible: true,
 		})
+	}
+	if ids := ch.solarAdded; len(ids) > 0 {
+		add("merit", "water", "家で電気をつくれる", "日中に発電した電気を家で使うと、買う電気を減らせます。", "", ids)
+		add("merit", "safety", "停電時の備えになる", "自立運転に対応した機器なら、停電中も日中に一部の電気を使えます。", "", ids)
+		add("demerit", "maintenance", "点検と交換が必要になる", "定期的な点検のほか、将来は一部の機器の交換が必要になります。", "点検の内容と、保証の範囲を事前に確認します。", ids)
+		add("demerit", "cost", "天気や時間帯で変わる", "夜間は発電せず、天気や季節でも発電量が変わります。", "電気を使う時間帯を確かめ、必要に応じて蓄電池も検討します。", ids)
+		add("check", "structure", "屋根の強さと防水", "屋根が重さに耐えられるか、防水を保てるかは、この画面では判断できません。", "現地調査で屋根の傷みと下地を確認します。", ids)
+		add("check", "light", "日当たりと周りの影", "隣の建物や木の影で、発電量が変わります。", "現地で影の入り方を確認し、発電の見込みを計算します。", ids)
+		add("check", "privacy", "反射光と近隣への配慮", "パネルの向きによっては、反射した光が隣家に届く場合があります。", "周りの建物との位置関係を確認します。", ids)
+	}
+	if ids := ch.solarRemoved; len(ids) > 0 {
+		add("merit", "maintenance", "点検の手間が減る", "屋根の上の設備がなくなり、点検や機器交換が不要になります。", "", ids)
+		add("demerit", "cost", "買う電気が増える", "家で発電していた分の電気を、購入することになります。", "今の発電量と電気の使用量を確認します。", ids)
+		add("check", "structure", "取り外した後の屋根", "固定していた部分の補修や防水が必要になる場合があります。", "現地調査で屋根の状態を確認します。", ids)
 	}
 	if ids := ch.removedWalls; len(ids) > 0 {
 		add("merit", "flow", "部屋どうしがつながる", "壁がなくなり、行き来や会話がしやすくなります。", "", ids)

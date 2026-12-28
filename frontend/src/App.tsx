@@ -1,3 +1,4 @@
+import { LoadingFrame } from './components/LoadingFrame';
 import { useCallback, useEffect, useState } from 'react';
 import { createProject, fetchHealth, fetchPerspectives, fetchProject, fetchProjects } from './lib/api';
 import { useTask } from './lib/useTask';
@@ -6,7 +7,7 @@ import { DiagnosisStep } from './steps/DiagnosisStep';
 import { IntakeStep } from './steps/IntakeStep';
 import { PlanStep } from './steps/PlanStep';
 import { PresentStep } from './steps/PresentStep';
-import type { StepId } from './steps/types';
+import type { PlanDraft, StepId } from './steps/types';
 import type { Perspective, Project, ProjectSummary } from './types/model';
 
 const STEPS: { id: StepId; label: string }[] = [
@@ -31,7 +32,9 @@ export function App() {
   const [step, setStep] = useState<StepId>('intake');
   const [presenting, setPresenting] = useState(false);
   const [name, setName] = useState('');
-  const { busy, error, run } = useTask();
+  const [draft, setDraftPlan] = useState<PlanDraft | null>(null);
+  const task = useTask();
+  const { busy, error, run } = task;
 
   const loadHome = useCallback(
     () =>
@@ -61,11 +64,13 @@ export function App() {
   }, [projectId]);
 
   const open = (p: Project) => {
+    setDraftPlan(null);
     setProject(p);
     setPresenting(false);
     setStep(p.latestProposalRevisionId ? 'present' : p.latestExistingRevisionId ? 'brief' : 'intake');
   };
 
+  if (!project && busy) return <div className="home"><LoadingFrame label={busy} /></div>;
   if (!project) {
     return (
       <div className="home">
@@ -94,7 +99,7 @@ export function App() {
           </div>
           <p className="hint">お客さんの氏名や住所は入れず、社内で分かる名前を付けてください。</p>
         </form>
-        {busy && <p className="hint" role="status">{busy}</p>}
+
         {error && (
           <p className="error-text" role="alert">
             {error} <button className="btn" onClick={() => void loadHome()}>再読み込み</button>
@@ -120,7 +125,13 @@ export function App() {
     );
   }
 
-  const props = { project, perspectives, aiEnabled, reload, goTo: setStep };
+  const draftPlan = draft && draft.existingId === project.latestExistingRevisionId &&
+    draft.briefVersion === project.brief.version ? draft : null;
+  const goTo = (id: StepId) => {
+    task.clearError();
+    setStep(id);
+  };
+  const props = { project, draftPlan, setDraftPlan, task, perspectives, aiEnabled, reload, goTo };
 
   return (
     <div className="app-shell">
@@ -136,14 +147,16 @@ export function App() {
                 key={s.id}
                 className={`btn ${step === s.id ? 'active' : ''}`}
                 aria-current={step === s.id ? 'step' : undefined}
-                disabled={!canOpen(s.id, project)}
-                onClick={() => setStep(s.id)}
+                disabled={!!busy || !canOpen(s.id, project) ||
+                  (s.id === 'plan' && !draftPlan && !project.latestProposalRevisionId)}
+                onClick={() => goTo(s.id)}
               >
                 {s.label}
               </button>
             ))}
             <button
               className="btn"
+              disabled={!!busy}
               onClick={() => {
                 setProject(null);
                 void loadHome();

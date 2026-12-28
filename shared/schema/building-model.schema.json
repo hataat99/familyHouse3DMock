@@ -147,6 +147,17 @@
           "pattern": { "type": "string", "enum": ["solid", "wood", "tile"] }
         }
       }
+    },
+    "exterior": {
+      "description": "屋根・太陽光の案件で使う家全体の外観。ある場合は間取りを使わない。",
+      "type": "object",
+      "required": ["stories", "roofType", "roofFacing", "solar"],
+      "properties": {
+        "stories": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "roofType": { "type": "string", "enum": ["gable", "hip", "shed", "flat"] },
+        "roofFacing": { "type": "string", "enum": ["south", "east", "west"] },
+        "solar": { "type": "boolean" }
+      }
     }
   }
 }

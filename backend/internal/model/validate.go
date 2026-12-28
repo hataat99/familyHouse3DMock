@@ -169,6 +169,22 @@ func Validate(m BuildingModel) ValidationResult {
 		}
 	}
 
+	if e := m.Exterior; e != nil {
+		if e.Stories < 1 || e.Stories > 3 {
+			add("EXTERIOR_STORIES", "exterior", "階数は1〜3で指定してください")
+		}
+		switch e.RoofType {
+		case "gable", "hip", "shed", "flat":
+		default:
+			add("EXTERIOR_ROOF", "exterior", fmt.Sprintf("不正な屋根の形です: %s", e.RoofType))
+		}
+		switch e.RoofFacing {
+		case "south", "east", "west":
+		default:
+			add("EXTERIOR_FACING", "exterior", fmt.Sprintf("不正な屋根の向きです: %s", e.RoofFacing))
+		}
+	}
+
 	return ValidationResult{
 		Valid:  len(errs) == 0,
 		Errors: errs,

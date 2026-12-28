@@ -17,5 +17,5 @@ export function useTask() {
     }
   }, []);
 
-  return { busy, error, run };
+  return { busy, error, run, clearError: () => setError('') };
 }

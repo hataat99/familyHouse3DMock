@@ -54,7 +54,7 @@ export function DiagnosisStep({ project, perspectives, aiEnabled, reload, goTo }
   }
 
   // 自動開始の直前の描画でも、空の画面を見せない。
-  const waiting = busy === DIAGNOSING || (!diagnosis && !error);
+  const waiting = !!busy || (!diagnosis && !error);
   const patch = (id: string, values: Partial<Finding>) =>
     setFindings((list) => list.map((f) => (f.id === id ? { ...f, ...values } : f)));
   const missingReason = findings.some(
@@ -102,10 +102,10 @@ export function DiagnosisStep({ project, perspectives, aiEnabled, reload, goTo }
       {!aiEnabled && (
         <p className="notice">Claude APIキーが未設定です。この住宅に固有のAI診断は行いません。</p>
       )}
-      {busy && !waiting && <p className="hint" role="status">{busy}</p>}
+
       {error && <p className="error-text" role="alert">{error}</p>}
 
-      {waiting && <DiagnosisSkeleton />}
+      {waiting && <DiagnosisSkeleton label={busy} />}
       {diagnosis && !waiting && (
         <>
           <details className="accordion">

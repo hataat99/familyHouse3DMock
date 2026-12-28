@@ -65,6 +65,15 @@ type Material struct {
 	Pattern  string `json:"pattern"` // "solid" | "wood" | "tile"
 }
 
+// Exterior describes the whole house for roof work such as solar panels.
+// When it is set, the floor plan is not used and may be empty.
+type Exterior struct {
+	Stories    int    `json:"stories"`
+	RoofType   string `json:"roofType"`   // gable | hip | shed | flat
+	RoofFacing string `json:"roofFacing"` // south | east | west
+	Solar      bool   `json:"solar"`
+}
+
 type BuildingModel struct {
 	SchemaVersion string     `json:"schemaVersion"`
 	Unit          string     `json:"unit"`
@@ -74,6 +83,7 @@ type BuildingModel struct {
 	Openings      []Opening  `json:"openings"`
 	Fixtures      []Fixture  `json:"fixtures"`
 	Materials     []Material `json:"materials"`
+	Exterior      *Exterior  `json:"exterior,omitempty"`
 }
 
 type Revision struct {
@@ -93,7 +103,7 @@ type Revision struct {
 // PlanOp is one change applied to the existing model to build a proposal.
 type PlanOp struct {
 	ID           string   `json:"id"`
-	Type         string   `json:"type"` // remove_wall | set_floor | add_fixture | remove_fixture | move_fixture
+	Type         string   `json:"type"` // remove_wall | set_floor | add_fixture | remove_fixture | move_fixture | add_solar | remove_solar
 	TargetID     string   `json:"targetId"`
 	MaterialID   string   `json:"materialId"`
 	Category     string   `json:"category"`

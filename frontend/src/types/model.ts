@@ -77,6 +77,14 @@ export interface Material {
   pattern: 'solid' | 'wood' | 'tile';
 }
 
+/** 屋根・太陽光の案件で使う家全体の外観。ある場合は間取りを使わない。 */
+export interface Exterior {
+  stories: number;
+  roofType: 'gable' | 'hip' | 'shed' | 'flat';
+  roofFacing: 'south' | 'east' | 'west';
+  solar: boolean;
+}
+
 export interface BuildingModel {
   schemaVersion: string;
   unit: 'mm';
@@ -86,6 +94,7 @@ export interface BuildingModel {
   openings: Opening[];
   fixtures: Fixture[];
   materials: Material[];
+  exterior?: Exterior;
 }
 
 export interface Revision {
@@ -104,7 +113,7 @@ export interface Revision {
 
 export interface PlanOp {
   id: string;
-  type: 'remove_wall' | 'set_floor' | 'add_fixture' | 'remove_fixture' | 'move_fixture';
+  type: 'remove_wall' | 'set_floor' | 'add_fixture' | 'remove_fixture' | 'move_fixture' | 'add_solar' | 'remove_solar';
   targetId: string;
   materialId: string;
   category: FixtureCategory | '';
