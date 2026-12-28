@@ -1,0 +1,590 @@
+{
+  "id": "proj-sample-dk",
+  "name": "サンプル邸 1F キッチン・ダイニング改修",
+  "updatedAt": "2026-12-28T18:50:00+09:00",
+  "latestExistingRevisionId": "rev-existing-1",
+  "latestProposalRevisionId": "rev-proposal-1",
+  "revisions": [
+    {
+      "id": "rev-existing-1",
+      "projectId": "proj-sample-dk",
+      "parentRevisionId": "",
+      "baseExistingRevisionId": "",
+      "kind": "existing",
+      "label": "現況（独立キッチン・ダイニング）",
+      "summary": "キッチンとダイニングの間仕切り壁がある現況プラン。",
+      "createdBy": "sample-staff",
+      "createdAt": "2026-12-28T18:50:00+09:00",
+      "model": {
+        "schemaVersion": "1.0",
+        "unit": "mm",
+        "floor": {
+          "id": "floor-1",
+          "name": "1階（改修対象エリア）",
+          "elevation": 0,
+          "ceilingHeight": 2400,
+          "outline": [
+            [0, 0],
+            [6370, 0],
+            [6370, 4550],
+            [0, 4550]
+          ]
+        },
+        "rooms": [
+          {
+            "id": "room-kitchen",
+            "name": "キッチン",
+            "polygon": [
+              [0, 0],
+              [2730, 0],
+              [2730, 4550],
+              [0, 4550]
+            ],
+            "floorMaterialId": "mat-tile-gray",
+            "wallMaterialId": "mat-wall-white",
+            "dimensionSource": "drawing",
+            "confirmed": true
+          },
+          {
+            "id": "room-dining",
+            "name": "ダイニング",
+            "polygon": [
+              [2730, 0],
+              [6370, 0],
+              [6370, 4550],
+              [2730, 4550]
+            ],
+            "floorMaterialId": "mat-wood-medium",
+            "wallMaterialId": "mat-wall-white",
+            "dimensionSource": "measured",
+            "confirmed": true
+          }
+        ],
+        "walls": [
+          {
+            "id": "wall-north",
+            "label": "北側外壁",
+            "start": [0, 4550],
+            "end": [6370, 4550],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "drawing",
+            "confirmed": true,
+            "note": "既存図面ベース"
+          },
+          {
+            "id": "wall-south",
+            "label": "南側外壁",
+            "start": [0, 0],
+            "end": [6370, 0],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "drawing",
+            "confirmed": true,
+            "note": "掃き出し窓側"
+          },
+          {
+            "id": "wall-west",
+            "label": "西側外壁",
+            "start": [0, 0],
+            "end": [0, 4550],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "drawing",
+            "confirmed": true
+          },
+          {
+            "id": "wall-east",
+            "label": "東側間仕切（廊下側）",
+            "start": [6370, 0],
+            "end": [6370, 4550],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "assumed",
+            "confirmed": false,
+            "note": "現地採寸で壁厚を確認予定"
+          },
+          {
+            "id": "wall-partition",
+            "label": "キッチン・ダイニング間仕切り壁",
+            "start": [2730, 0],
+            "end": [2730, 4550],
+            "thickness": 100,
+            "height": 2400,
+            "exterior": false,
+            "dimensionSource": "measured",
+            "confirmed": true,
+            "note": "撤去可否は別途現地調査が必要"
+          }
+        ],
+        "openings": [
+          {
+            "id": "op-win-kitchen",
+            "label": "キッチン北窓",
+            "wallId": "wall-north",
+            "type": "window",
+            "offset": 700,
+            "width": 1200,
+            "height": 900,
+            "sillHeight": 1100
+          },
+          {
+            "id": "op-win-dining",
+            "label": "ダイニング北窓",
+            "wallId": "wall-north",
+            "type": "window",
+            "offset": 3600,
+            "width": 1800,
+            "height": 1100,
+            "sillHeight": 900
+          },
+          {
+            "id": "op-win-south",
+            "label": "南側掃き出し窓",
+            "wallId": "wall-south",
+            "type": "window",
+            "offset": 3300,
+            "width": 2200,
+            "height": 2000,
+            "sillHeight": 0
+          },
+          {
+            "id": "op-door-hall",
+            "label": "廊下への出入口",
+            "wallId": "wall-east",
+            "type": "door",
+            "offset": 1800,
+            "width": 850,
+            "height": 2000,
+            "sillHeight": 0
+          },
+          {
+            "id": "op-door-partition",
+            "label": "間仕切り建具",
+            "wallId": "wall-partition",
+            "type": "door",
+            "offset": 1200,
+            "width": 850,
+            "height": 2000,
+            "sillHeight": 0
+          }
+        ],
+        "fixtures": [
+          {
+            "id": "fix-kitchen-base",
+            "name": "I型キッチン（既存）",
+            "category": "kitchen",
+            "x": 200,
+            "y": 3790,
+            "width": 2200,
+            "depth": 650,
+            "height": 850,
+            "color": "#DCE2E8"
+          },
+          {
+            "id": "fix-fridge",
+            "name": "冷蔵庫",
+            "category": "appliance",
+            "x": 150,
+            "y": 1800,
+            "width": 680,
+            "depth": 680,
+            "height": 1800,
+            "color": "#CBD5E1"
+          },
+          {
+            "id": "fix-cupboard",
+            "name": "カップボード",
+            "category": "storage",
+            "x": 150,
+            "y": 400,
+            "width": 1200,
+            "depth": 450,
+            "height": 1800,
+            "color": "#E2E8F0"
+          },
+          {
+            "id": "fix-dining-table",
+            "name": "ダイニングテーブル",
+            "category": "table",
+            "x": 3750,
+            "y": 1750,
+            "width": 1600,
+            "depth": 850,
+            "height": 720,
+            "color": "#B08968"
+          },
+          {
+            "id": "fix-chair-1",
+            "name": "チェア1",
+            "category": "chair",
+            "x": 3950,
+            "y": 2650,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          },
+          {
+            "id": "fix-chair-2",
+            "name": "チェア2",
+            "category": "chair",
+            "x": 4650,
+            "y": 2650,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          },
+          {
+            "id": "fix-chair-3",
+            "name": "チェア3",
+            "category": "chair",
+            "x": 3950,
+            "y": 1250,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          },
+          {
+            "id": "fix-chair-4",
+            "name": "チェア4",
+            "category": "chair",
+            "x": 4650,
+            "y": 1250,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          }
+        ],
+        "materials": [
+          {
+            "id": "mat-tile-gray",
+            "name": "ライトグレータイル",
+            "category": "floor",
+            "color": "#D4D8DC",
+            "pattern": "tile"
+          },
+          {
+            "id": "mat-wood-medium",
+            "name": "ミディアムオーク",
+            "category": "floor",
+            "color": "#B89572",
+            "pattern": "wood"
+          },
+          {
+            "id": "mat-wood-bright",
+            "name": "明るいナチュラルオーク",
+            "category": "floor",
+            "color": "#DEC39E",
+            "pattern": "wood"
+          },
+          {
+            "id": "mat-wall-white",
+            "name": "マットホワイトクロス",
+            "category": "wall",
+            "color": "#F5F5F2",
+            "pattern": "solid"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rev-proposal-1",
+      "projectId": "proj-sample-dk",
+      "parentRevisionId": "rev-existing-1",
+      "baseExistingRevisionId": "rev-existing-1",
+      "kind": "proposal",
+      "label": "改修案A（一体DK・明るい木目統一）",
+      "summary": "間仕切り壁と建具を撤去し、床材を明るいナチュラルオークに統一。腰壁カウンターを追加。",
+      "createdBy": "sample-staff",
+      "createdAt": "2026-12-28T18:50:00+09:00",
+      "model": {
+        "schemaVersion": "1.0",
+        "unit": "mm",
+        "floor": {
+          "id": "floor-1",
+          "name": "1階（改修対象エリア）",
+          "elevation": 0,
+          "ceilingHeight": 2400,
+          "outline": [
+            [0, 0],
+            [6370, 0],
+            [6370, 4550],
+            [0, 4550]
+          ]
+        },
+        "rooms": [
+          {
+            "id": "room-dk",
+            "name": "ダイニング・キッチン",
+            "polygon": [
+              [0, 0],
+              [6370, 0],
+              [6370, 4550],
+              [0, 4550]
+            ],
+            "floorMaterialId": "mat-wood-bright",
+            "wallMaterialId": "mat-wall-white",
+            "dimensionSource": "drawing",
+            "confirmed": true
+          }
+        ],
+        "walls": [
+          {
+            "id": "wall-north",
+            "label": "北側外壁",
+            "start": [0, 4550],
+            "end": [6370, 4550],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "drawing",
+            "confirmed": true,
+            "note": "既存図面ベース"
+          },
+          {
+            "id": "wall-south",
+            "label": "南側外壁",
+            "start": [0, 0],
+            "end": [6370, 0],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "drawing",
+            "confirmed": true,
+            "note": "掃き出し窓側"
+          },
+          {
+            "id": "wall-west",
+            "label": "西側外壁",
+            "start": [0, 0],
+            "end": [0, 4550],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "drawing",
+            "confirmed": true
+          },
+          {
+            "id": "wall-east",
+            "label": "東側間仕切（廊下側）",
+            "start": [6370, 0],
+            "end": [6370, 4550],
+            "thickness": 120,
+            "height": 2400,
+            "exterior": true,
+            "dimensionSource": "assumed",
+            "confirmed": false,
+            "note": "現地採寸で壁厚を確認予定"
+          }
+        ],
+        "openings": [
+          {
+            "id": "op-win-kitchen",
+            "label": "キッチン北窓",
+            "wallId": "wall-north",
+            "type": "window",
+            "offset": 700,
+            "width": 1200,
+            "height": 900,
+            "sillHeight": 1100
+          },
+          {
+            "id": "op-win-dining",
+            "label": "ダイニング北窓",
+            "wallId": "wall-north",
+            "type": "window",
+            "offset": 3600,
+            "width": 1800,
+            "height": 1100,
+            "sillHeight": 900
+          },
+          {
+            "id": "op-win-south",
+            "label": "南側掃き出し窓",
+            "wallId": "wall-south",
+            "type": "window",
+            "offset": 3300,
+            "width": 2200,
+            "height": 2000,
+            "sillHeight": 0
+          },
+          {
+            "id": "op-door-hall",
+            "label": "廊下への出入口",
+            "wallId": "wall-east",
+            "type": "door",
+            "offset": 1800,
+            "width": 850,
+            "height": 2000,
+            "sillHeight": 0
+          }
+        ],
+        "fixtures": [
+          {
+            "id": "fix-kitchen-base",
+            "name": "I型キッチン（更新・ホワイト）",
+            "category": "kitchen",
+            "x": 200,
+            "y": 3790,
+            "width": 2200,
+            "depth": 650,
+            "height": 850,
+            "color": "#F8FAFC"
+          },
+          {
+            "id": "fix-counter",
+            "name": "造作カウンター（新規提案）",
+            "category": "counter",
+            "x": 2500,
+            "y": 2300,
+            "width": 520,
+            "depth": 1350,
+            "height": 900,
+            "color": "#D4B48C"
+          },
+          {
+            "id": "fix-fridge",
+            "name": "冷蔵庫",
+            "category": "appliance",
+            "x": 150,
+            "y": 1800,
+            "width": 680,
+            "depth": 680,
+            "height": 1800,
+            "color": "#CBD5E1"
+          },
+          {
+            "id": "fix-cupboard",
+            "name": "カップボード",
+            "category": "storage",
+            "x": 150,
+            "y": 400,
+            "width": 1200,
+            "depth": 450,
+            "height": 1800,
+            "color": "#F1F5F9"
+          },
+          {
+            "id": "fix-dining-table",
+            "name": "ダイニングテーブル",
+            "category": "table",
+            "x": 3750,
+            "y": 1750,
+            "width": 1600,
+            "depth": 850,
+            "height": 720,
+            "color": "#B08968"
+          },
+          {
+            "id": "fix-chair-1",
+            "name": "チェア1",
+            "category": "chair",
+            "x": 3950,
+            "y": 2650,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          },
+          {
+            "id": "fix-chair-2",
+            "name": "チェア2",
+            "category": "chair",
+            "x": 4650,
+            "y": 2650,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          },
+          {
+            "id": "fix-chair-3",
+            "name": "チェア3",
+            "category": "chair",
+            "x": 3950,
+            "y": 1250,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          },
+          {
+            "id": "fix-chair-4",
+            "name": "チェア4",
+            "category": "chair",
+            "x": 4650,
+            "y": 1250,
+            "width": 450,
+            "depth": 450,
+            "height": 820,
+            "color": "#8C6A4E"
+          }
+        ],
+        "materials": [
+          {
+            "id": "mat-tile-gray",
+            "name": "ライトグレータイル",
+            "category": "floor",
+            "color": "#D4D8DC",
+            "pattern": "tile"
+          },
+          {
+            "id": "mat-wood-medium",
+            "name": "ミディアムオーク",
+            "category": "floor",
+            "color": "#B89572",
+            "pattern": "wood"
+          },
+          {
+            "id": "mat-wood-bright",
+            "name": "明るいナチュラルオーク",
+            "category": "floor",
+            "color": "#DEC39E",
+            "pattern": "wood"
+          },
+          {
+            "id": "mat-wall-white",
+            "name": "マットホワイトクロス",
+            "category": "wall",
+            "color": "#F5F5F2",
+            "pattern": "solid"
+          }
+        ]
+      }
+    }
+  ],
+  "viewpoints": [
+    {
+      "id": "vp-overview",
+      "name": "斜め上からの俯瞰（初期）",
+      "cameraPosition": [8.6, 6.2, 4.6],
+      "target": [3.2, 0.8, -2.3],
+      "fov": 42,
+      "lowWallMode": false
+    },
+    {
+      "id": "vp-dining-to-kitchen",
+      "name": "ダイニング側からキッチンを見る",
+      "cameraPosition": [5.8, 1.8, -1.6],
+      "target": [1.4, 1.0, -3.4],
+      "fov": 48,
+      "lowWallMode": false
+    },
+    {
+      "id": "vp-low-wall",
+      "name": "壁を低くして全体を見る",
+      "cameraPosition": [7.5, 4.8, 3.8],
+      "target": [3.2, 0.4, -2.3],
+      "fov": 42,
+      "lowWallMode": true
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://familyhouse3dmock.local/shared/schema/building-model.schema.json",
+  "title": "BuildingModel",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "unit",
+    "floor",
+    "rooms",
+    "walls",
+    "openings",
+    "fixtures",
+    "materials"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "unit": { "type": "string", "const": "mm" },
+    "floor": {
+      "type": "object",
+      "required": ["id", "name", "elevation", "ceilingHeight", "outline"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "elevation": { "type": "number" },
+        "ceilingHeight": { "type": "number", "exclusiveMinimum": 0 },
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number" }
+          }
+        }
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "polygon", "floorMaterialId", "wallMaterialId"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "polygon": {
+            "type": "array",
+            "minItems": 3,
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "number" }
+            }
+          },
+          "floorMaterialId": { "type": "string" },
+          "wallMaterialId": { "type": "string" },
+          "dimensionSource": {
+            "type": "string",
+            "enum": ["measured", "drawing", "assumed"]
+          },
+          "confirmed": { "type": "boolean" }
+        }
+      }
+    },
+    "walls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "start", "end", "thickness", "height", "exterior"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "start": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number" }
+          },
+          "end": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number" }
+          },
+          "thickness": { "type": "number", "exclusiveMinimum": 0 },
+          "height": { "type": "number", "exclusiveMinimum": 0 },
+          "exterior": { "type": "boolean" },
+          "dimensionSource": {
+            "type": "string",
+            "enum": ["measured", "drawing", "assumed"]
+          },
+          "confirmed": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "openings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "wallId", "type", "offset", "width", "height", "sillHeight"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "wallId": { "type": "string" },
+          "type": { "type": "string", "enum": ["window", "door"] },
+          "offset": { "type": "number", "minimum": 0 },
+          "width": { "type": "number", "exclusiveMinimum": 0 },
+          "height": { "type": "number", "exclusiveMinimum": 0 },
+          "sillHeight": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "fixtures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "category", "x", "y", "width", "depth", "height", "color"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "category": {
+            "type": "string",
+            "enum": ["kitchen", "counter", "table", "chair", "appliance", "storage"]
+          },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "width": { "type": "number", "exclusiveMinimum": 0 },
+          "depth": { "type": "number", "exclusiveMinimum": 0 },
+          "height": { "type": "number", "exclusiveMinimum": 0 },
+          "color": { "type": "string" }
+        }
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "category", "color", "pattern"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "category": { "type": "string", "enum": ["floor", "wall"] },
+          "color": { "type": "string" },
+          "pattern": { "type": "string", "enum": ["solid", "wood", "tile"] }
+        }
+      }
+    }
+  }
+}
