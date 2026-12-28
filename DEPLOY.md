@@ -18,7 +18,7 @@ gcloud help run services describe
 以下の `<...>` をご自身の環境に置き換えて実行します。
 
 ```powershell
-$PROJECT_ID       = "<YOUR_GCP_PROJECT_ID>"
+$PROJECT_ID       = "familyhouse3dmock"
 $REGION           = "asia-northeast1"
 $REPO             = "familyhouse3dmock"
 $BACKEND_SERVICE  = "familyhouse-backend"
@@ -85,7 +85,7 @@ gcloud secrets add-iam-policy-binding $SECRET_NAME --member="serviceAccount:$BE"
 リポジトリ直下で実行する。初回はAPI用のグローバルバックエンドサービスを先に作り、IDを取得する。ドメインとサービス名は実環境に合わせる。
 
 ```powershell
-$Domain = "example.com"
+$Domain = "gmail.com"
 $ApiService = "familyhouse-api"
 $Number = gcloud projects describe $PROJECT_ID --format="value(projectNumber)"
 $Id = gcloud compute backend-services describe $ApiService --global --format="value(id)"
