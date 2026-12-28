@@ -142,7 +142,7 @@ gcloud run deploy backend `
   --service-account=$BE `
   --no-allow-unauthenticated `
   --ingress=internal-and-cloud-load-balancing `
-  --set-env-vars="AUTH_MODE=iap,IAP_AUDIENCE=$Aud,ALLOWED_EMAIL_DOMAINS=$Domain,FIRESTORE_PROJECT=$PROJECT_ID" `
+  --set-env-vars="AUTH_MODE=iap,IAP_AUDIENCE=$Aud,ALLOWED_EMAIL_DOMAINS=$Domain,FIRESTORE_PROJECT=$PROJECT_ID,SAMPLE_FIXTURE_PATH=/shared/fixtures/sample-project.json" `
   --set-secrets="ANTHROPIC_API_KEY=${SECRET_NAME}:latest" `
   --project=$PROJECT_ID `
   --quiet
@@ -195,6 +195,73 @@ foreach ($Service in @("backend","frontend")) {
 | `404 Secret [projects/.../secrets/anthropic-api-key] not found` | Secret が未作成。Step 4 の `gcloud secrets create` と `gcloud secrets versions add` を先に実行する（AI未使用なら `--set-secrets` を省略） |
 | `backendServices/familyhouse-api was not found` / `IAP audience missing` | `familyhouse-api` が未作成。Step 5 の `gcloud compute backend-services create` を先に実行する |
 | `Service account service-...@gcp-sa-iap.iam.gserviceaccount.com does not exist` | IAPサービスエージェントが未作成。Step 6 の `gcloud beta services identity create --service=iap.googleapis.com` を実行し、30秒〜1分ほど待ってから再実行する |
+
+#### Cloud Run で `PORT=8080` の待ち受けに失敗する
+
+このメッセージだけでは原因を特定できません。今回の失敗も実際の起動ログは未確認です。Step 1 の変数を設定し、失敗したリビジョンの時刻とログを照合します。
+
+```powershell
+gcloud run services describe backend --region=$REGION --project=$PROJECT_ID --format="yaml(status.latestCreatedRevisionName,status.latestReadyRevisionName,status.conditions)"
+gcloud run services logs read backend --region=$REGION --project=$PROJECT_ID --limit=50
+```
+
+| ログ・症状 | 確認と対処 |
+| --- | --- |
+| `failed to initialize store` と `sample-project.json` の読み込み失敗 | 現行の [main.go](backend/cmd/server/main.go) はIAP環境でも起動時にサンプルを読み込みます。[Dockerfile](backend/Dockerfile) の配置先を絶対パスで指定します。Step 5 に反映済みです。 |
+| `security configuration` | 続くエラーを確認します。必須設定の不足なら Step 5 の `AUTH_MODE=iap`、`IAP_AUDIENCE`、`ALLOWED_EMAIL_DOMAINS`、`FIRESTORE_PROJECT` を再確認します。Firestore関連ならプロジェクト、認証情報、実行用アカウントを確認します。 |
+| Secret の取得失敗、アプリの起動ログがない | Step 4 でシークレットの有効なバージョンとバックエンド実行用アカウントの参照権限を確認します。 |
+| Docker の `docker_engine` に接続できない | Docker Desktop を起動し、`docker version` で Server 情報も表示されてからビルドを再実行します。 |
+
+既存イメージにサンプルが含まれ、パスだけが原因の場合は、次の更新で他の環境変数を維持したまま新しいリビジョンを作れます。更新後に上記の `describe` で最新リビジョンが Ready になったことを確認します。
+
+```powershell
+gcloud run services update backend --region=$REGION --project=$PROJECT_ID --update-env-vars="SAMPLE_FIXTURE_PATH=/shared/fixtures/sample-project.json"
+```
+
+参考資料は [Cloud Run のトラブルシューティング](https://cloud.google.com/run/docs/troubleshooting) です。
+
+#### `familyhouse-proxy was not found` または証明書が `PROVISIONING` のまま
+
+前回はバックエンドサービスが2件作成済みで、URLマップとHTTPSプロキシが未作成でした。転送ルールを再実行する前に、現在の状態を確認します。
+
+```powershell
+gcloud compute backend-services list --project=$PROJECT_ID
+gcloud compute url-maps list --project=$PROJECT_ID
+gcloud compute target-https-proxies list --project=$PROJECT_ID
+gcloud compute forwarding-rules list --project=$PROJECT_ID
+gcloud compute ssl-certificates describe familyhouse-cert --global --project=$PROJECT_ID --format="yaml(managed)"
+gcloud compute addresses describe familyhouse-ip --global --project=$PROJECT_ID --format="yaml(address,status,users)"
+```
+
+1. **ホスト名を決める。** 前回の `familyhouse.example.com` は説明用です。待っても自社用には使えません。Step 5 のメールドメインと区別し、自社でDNSを設定できるホスト名を使います。既存ドメインのサブドメインでも構いません。用意できない場合はここで止め、下記のローカル手順に進みます。
+2. **Step 6 の振り分けを作る。** `familyhouse-map` の既定を `familyhouse-web`、実ホスト名の `/api/*` を `familyhouse-api` に設定します。両サービスのNEGとIAP設定も確認します。
+3. **HTTPSの入口を作る。** 実ホスト名用の証明書を別名で作成し、URLマップとともに `familyhouse-proxy` に関連付けます。その後でグローバル転送ルール `familyhouse-https` を予約IPのTCP 443に設定します。既存リソースは参照先を確認してから変更します。
+4. **DNSと証明書を確認する。** 実ホスト名のAレコードを転送ルールのIPv4アドレスに向け、AAAAレコードがある場合も接続先を確認します。上の証明書確認コマンドで名前を新しい証明書名に替え、ドメインの状態と `ACTIVE` を確認します。[Google管理証明書の確認手順](https://cloud.google.com/load-balancing/docs/ssl-certificates/google-managed-certs)
+
+公開を保留する場合も、未使用の予約外部IPには料金が発生します。[料金表](https://cloud.google.com/vpc/network-pricing) を確認し、DNSや他の設定で使っておらず、同じIPを維持する必要もない場合に限り解放を検討してください。
+
+#### ローカルで Vite が `ECONNREFUSED 127.0.0.1:8080` を出す
+
+`/api/projects`、`/api/perspectives`、`/api/health` が同時に失敗したときは、Viteの転送先を確認します。前回は8080番でAPIが待ち受けていませんでした。ローカル確認には独自ドメインもロードバランサーも不要です。
+
+リポジトリ直下からPowerShellを2つ開きます。1つ目でAPIを起動し、`backend server listening` が出るまで待ちます。
+
+```powershell
+Set-Location backend
+$env:PORT = "8080"
+go run ./cmd/server
+```
+
+2つ目で疎通を確認し、成功したら画面を起動します。
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/api/health -ErrorAction Stop
+Set-Location frontend
+# 初回または依存関係を入れ直す場合のみ npm ci を実行
+npm run dev
+```
+
+`status` が `ok` ならAPIは応答しています。`ai: false` はAI機能が無効な状態です。両方の端末を開いたまま [ローカル画面](http://localhost:5173) を開きます。疎通に失敗した場合は1つ目の端末の起動エラーを確認してください。終了時は各端末で Ctrl+C を押します。
 
 ### Step 7 受け入れ確認
 
